@@ -1,0 +1,4 @@
+# 全部按原样存储，不做换行符转换。
+# 手机端要求 www/ 与 android/app/src/main/assets/public/ 逐字节一致（cmp 校验），
+# 一旦 Git 转换 CRLF 就会破坏这个约定。
+* -text

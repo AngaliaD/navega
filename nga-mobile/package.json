@@ -1,0 +1,28 @@
+{
+  "name": "ng-alive-mobile",
+  "version": "1.0.0",
+  "description": "NG.alive 手机版",
+  "main": "index.js",
+  "scripts": {
+    "build": "cap sync android && cd android && gradlew assembleDebug",
+    "preview": "node proxy-server.js"
+  },
+  "dependencies": {
+    "@capacitor-community/http": "^1.4.1",
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/browser": "^6.0.2",
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/filesystem": "^6.0.2",
+    "@capacitor/preferences": "^6.0.2",
+    "@capacitor/share": "^6.0.2",
+    "puppeteer-core": "^26.0.0"
+  },
+  "capacitor": {
+    "android": {
+      "packageName": "com.ngalive.mobile",
+      "webDir": "www"
+    }
+  }
+}

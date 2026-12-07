@@ -1,0 +1,4264 @@
+/* ============================================================
+ * Navega · 层次系统 A（Liquid Glass 骨架）
+ * 只改表面 / 字阶 / 圆角 / 阴影 / 发丝线 / 动效，不动布局与 DOM。
+ * 令牌全部从皮肤变量派生，三套皮肤（微信 / NGA黄 / NGA黄·全局）自动跟随。
+ * 注：WPS 伪装皮肤由 mobile-ui.js 的 stripPCOnly() 在启动时从选项里删掉，
+ *     安卓端不存在，这里不再为它写取值。
+ * ============================================================ */
+
+/* ---------- 1 · 设计令牌 ---------- */
+:root {
+  --ds-r-sm: 10px;
+  --ds-r-md: 14px;
+  --ds-r-lg: 16px;
+  --ds-r-xl: 20px;
+
+  --ds-sh-1: 0 1px 2px rgba(16, 24, 40, .045), 0 5px 16px rgba(16, 24, 40, .05);
+  --ds-sh-2: 0 1px 2px rgba(16, 24, 40, .05), 0 8px 26px rgba(16, 24, 40, .07);
+  --ds-sh-press: 0 1px 2px rgba(16, 24, 40, .05);
+
+  --ds-hairline: rgba(0, 0, 0, .075);
+  /* 顶栏小控件（返回键）的填充色。
+     不能用半透明白：顶栏本身就是 rgba(255,255,255,.84) 叠页底，
+     合成后接近 #FCFCFC，白圆压上去等于没有圆，只剩阴影一层虚边。
+     改用中性灰玻璃填充，保证在任意顶栏底色上轮廓都成立。 */
+  --ds-ctl-fill: rgba(120, 120, 128, .14);
+  --ds-ease: cubic-bezier(.32, .72, 0, 1);
+  --ds-bar-bg: rgba(255, 255, 255, .80);
+  --ds-title-lg: 23px;
+  --ds-ring: transparent;
+}
+
+/* 卡片表面：跟随皮肤的 --m-panel。
+   必须挂在 body 上，不能写在 :root —— --m-panel 是 mobile.css 在 body 上定义的，
+   而 :root 是 body 的父级，取不到子级变量。写在 :root 会导致 var() 替换失败、
+  整个 --ds-card 变成 guaranteed-invalid，用到它的 background 退化成 transparent，
+   卡片直接透明、和页底同色（微信皮肤 #ededed 上尤其明显：白卡全消失）。
+   黄·全局底色与卡片太接近，单独在下面提亮。 */
+body { --ds-card: var(--m-panel, #fff); }
+
+/* 内容容器必须露出「页底色」，否则卡片没有背景可压。
+   style.css 有一条桌面布局规则 `.col { background: var(--panel) }`，
+   在手机端 #contentPane 正好带 .col 类 → 整个内容区被刷成卡片色，
+   黄系皮肤（--panel #fffdf7 / #fdf7e4）下卡片与容器完全同色，层次直接归零。
+   微信皮肤原本有一条 body.theme-wechat .col-content{background:#ededed} 兜住了，
+   所以只有它看着"勉强有底"，其余两套一直是平的。这里统一改成页底色。 */
+body.m-thread .col-content,
+body.m-board .col-content,
+body.m-boards .col-content,
+body.m-board .col-threads { background: var(--m-bg) !important; }
+
+/* 黄系皮肤：卡片是暖白、页底是米黄，色差本身很弱，
+   阴影改暖色并加深一档，否则黄·全局下卡片会和背景糊在一起 */
+/* 页底压深（2026-12-04）
+   实测卡片/页底明度差 ΔL*：微信 6.3（合格）、黄·标准 3.1、黄·满屏 4.8。
+   经验阈值 4~6 级起步才能看出卡片，黄色两套低于门槛 → 整页一片米色。
+   卡片已经推到 #fffdf7 附近，再往白只剩 1 级余量，「往上没空间」，
+   所以只能往下压页底。目标与微信齐平 6.3 级：
+     黄·标准   #F7F4EA (L*96.2) → #EEEBE1 (L*93.0)  Δ 3.1 → 6.3
+     黄·满屏   #F6EFDB (L*94.5) → #F2EBD7 (L*93.0)  Δ 4.8 → 6.2
+   只覆盖 --bg，卡片色/发丝环/阴影一律不动；--m-bg 在 body 上以 var(--bg) 取值，
+   同元素覆盖即可生效，不需要再动 --m-bg。 */
+body.theme-yellow {
+  /* 页底：原 #EEEBE1（中性灰米，主页整屏发灰白，用户反馈「太蓝白」）
+     → 照「黄·全局」改成 #F2EBD7（2026-12-05 定）：明度几乎不变、保留米黄。 */
+  --bg: #F2EBD7;
+  /* 楼层卡片：暖白 #fefbf3（2026-12-05 三次微调后定：现在→轻一点之间再取中） */
+  --ds-card: #fefbf3;
+  --ds-bar-bg: rgba(255, 253, 247, .82);
+  --ds-ctl-fill: rgba(120, 100, 55, .13);
+  --ds-hairline: rgba(90, 70, 20, .10);
+  --ds-ring: rgba(90, 70, 20, .075);
+  --ds-sh-1: 0 1px 2px rgba(90, 70, 20, .07), 0 5px 16px rgba(90, 70, 20, .055);
+  --ds-sh-2: 0 1px 2px rgba(90, 70, 20, .08), 0 8px 26px rgba(90, 70, 20, .075);
+}
+body.theme-yellowfull {
+  --bg: #F2EBD7;
+  --ds-bar-bg: rgba(253, 247, 228, .84);
+  --ds-ctl-fill: rgba(120, 100, 55, .14);
+  --ds-hairline: rgba(90, 70, 20, .12);
+  --ds-ring: rgba(90, 70, 20, .105);
+  /* 该皮肤页底 #f6efdb、面板 #fdf7e4 只差 4~6，卡片会糊进背景；
+     卡片单独提到 #fffdf6，靠明度差分层，而不是靠加深描边 */
+  --ds-card: #fefbf3;
+  --ds-sh-1: 0 1px 2px rgba(90, 70, 20, .09), 0 5px 16px rgba(90, 70, 20, .07);
+  --ds-sh-2: 0 1px 2px rgba(90, 70, 20, .10), 0 8px 26px rgba(90, 70, 20, .09);
+}
+body.theme-wechat     { --ds-bar-bg: rgba(255, 255, 255, .84); --ds-hairline: rgba(0, 0, 0, .085); }
+/* ---------- 2 · 顶栏：毛玻璃 + 发丝线 ---------- */
+/* 选择器必须带 body 前缀：mobile.css 里有一条老规则
+   `body #mBar { background: var(--m-bg) !important }`（v1.0.4 为了让导航栏和正文同色），
+   它的权重 (1,0,1) 高于裸 `#mBar` (1,0,0)，
+   若不加大权重，顶栏会被强制刷成页底色、和内容糊成一片。 */
+body #mBar {
+  background: var(--ds-bar-bg) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 0 !important;
+  box-shadow: inset 0 -1px 0 var(--ds-hairline) !important;
+}
+/* 返回键：从 56×整栏的大色块，收成 34px 圆形悬浮钮 */
+#mBarBack {
+  width: 34px !important; height: 34px !important;
+  margin: 0 4px 0 10px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ds-ctl-fill) !important;
+  box-shadow: inset 0 0 0 .5px var(--ds-hairline), 0 1px 2px rgba(16, 24, 40, .05);
+  font-size: 21px !important;
+  line-height: 1 !important;
+  color: var(--m-text) !important;
+}
+#mBarBack:active { background: var(--m-blue-light) !important; transform: scale(.94); }
+#mBarTitle { font-size: 15px !important; letter-spacing: -.1px; }
+
+/* 主页 / 板块页头：同样的毛玻璃语汇 */
+body.m-home .mh-head {
+  background: var(--ds-bar-bg) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 0 !important;
+  box-shadow: inset 0 -1px 0 var(--ds-hairline) !important;
+}
+body.m-boards .mb-search {
+  background: var(--ds-bar-bg) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 0 !important;
+  box-shadow: inset 0 -1px 0 var(--ds-hairline);
+}
+
+/* ---------- 3 · 帖子楼层：升为 L1 白卡 ---------- */
+body.m-thread .post {
+  background: var(--ds-card) !important;
+  border-bottom: 0 !important;
+  border-radius: var(--ds-r-lg);
+  margin: 9px 12px;
+  padding: 13px 14px 12px;
+  /* 0.5px 外发丝环：黄系卡片与米黄底几乎同色，只靠阴影会糊在一起 */
+  box-shadow: 0 0 0 .5px var(--ds-ring, transparent), var(--ds-sh-1);
+}
+body.m-thread .post.op {
+  background: var(--ds-card) !important;
+  box-shadow: var(--ds-sh-2);
+}
+body.m-thread .post.mine { background: var(--ds-card) !important; }
+
+/* 头像收小半档，让正文行宽和卡片内边距对齐 */
+body.m-thread .p-side { left: 14px; top: 13px; }
+body.m-thread .p-side .avatar { width: 38px; height: 38px; font-size: 15px; }
+body.m-thread .p-head { margin-left: 50px; min-height: 38px; margin-bottom: 7px; }
+body.m-thread .p-name { font-size: 15px; letter-spacing: -.1px; }
+body.m-thread .p-head-right { font-size: 11.5px; }
+body.m-thread .p-floor { font-size: 11.5px; }
+
+/* 正文：17px/1.78 太散，收到 15.5/1.72，一屏能看到更多行 */
+body.m-thread .p-body {
+  font-size: var(--content-fs, 17px);
+  line-height: 1.72;
+  letter-spacing: .1px;
+}
+
+/* 引用块：从「左侧一条灰线」改成「主色淡底 + 圆角」 */
+body.m-thread .p-body .nga-quote {
+  background: var(--m-blue-light, #eef4fa) !important;
+  border: 0 !important;
+  border-left: 2.5px solid var(--m-blue) !important;
+  border-radius: var(--ds-r-sm);
+  padding: 8px 10px !important;
+  margin: 8px 0 !important;
+  font-size: 13.5px !important;
+  line-height: 1.62 !important;
+  color: var(--m-text-2) !important;
+}
+
+/* 引用块 / 自动回复块：四角统一圆角。
+   顶部两角原来是直角 —— 首行回复头是 flex 块，会画到父级圆角外面，
+   只写 border-radius 时顶角仍旧方块，必须让子内容跟着圆角一起裁。 */
+body.m-thread .p-body .nga-quote {
+  border-radius: var(--ds-r-sm) !important;
+  overflow: clip;
+}
+/* 首行回复头用负边距贴边，圆角跟随父级，避免自己画直角盖住父级圆角 */
+body.m-thread .p-body .nga-quote > .q-who {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+/* 引用块底色减浅 30%（用户 2026-12-05 定：60% → 40% → 30% 逐档退回来）。
+   取色基准是黄皮肤真正生效的 --m-blue-light #fbf3e0（mobile.css 3128 把它接到
+   #fbf3e0，不是 --nga-blue-light 的 #f7efdb）：#fbf3e0 向白混 30% → #fcf7e9。
+   只作用于黄系两套皮肤；顶部「回复 xxx」条带是同一块的一部分，必须同步改，
+   否则会留一道接缝。其他皮肤（微信 / WPS）不受影响。 */
+body.theme-yellow.m-thread .p-body .nga-quote,
+body.theme-yellowfull.m-thread .p-body .nga-quote,
+body.theme-yellow.m-thread .p-body .nga-quote > .q-who,
+body.theme-yellowfull.m-thread .p-body .nga-quote > .q-who {
+  background: #fcf7e9 !important;
+}
+
+/* 左侧竖条同步减浅 60%（用户 2026-12-05 定）：黄皮肤 --m-blue 是 #a9741c（金棕），
+   那个变量全站 100 多处共用（悬浮球/开关/选中态…），不能动，所以只覆盖引用块的
+   border-left-color：#a9741c 向白混 60% → #ddc7a4。宽度 2.5px 不变。 */
+body.theme-yellow.m-thread .p-body .nga-quote,
+body.theme-yellowfull.m-thread .p-body .nga-quote {
+  border-left-color: #ddc7a4 !important;
+}
+
+/* 回复楼层预览（按 pid 补出的被回复文字）：底色/边框一律由外层 .nga-quote 提供，
+   这里只保证内边距与字号和引用块内文一致（之前自己画了一层淡底，导致同帖里
+   「引用块」和「回复块」两种底色叠在一起，看着深浅不一）。 */
+body.m-thread .p-body .q-quote-preview {
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  color: inherit !important;
+}
+
+/* 楼层底部：赞 / 踩 —— v1.0.16 已改成「纯图标 + 数字、无胶囊外框」，
+   这里的 3px 9px 内边距是早期"轻量描边胶囊"方案留下的。
+   留着会让每个按钮左右各 9px 空、加上间距后数字和下一个图标之间空出 27px，
+   看着像两组东西。收到 3px 5px，保留点击热区但不再撑开视觉空白。 */
+body.m-thread .p-foot .pv-btn {
+  border-radius: 999px;
+  padding: 3px 5px !important;
+  background: transparent;
+  transition: background-color .13s var(--ds-ease), transform .13s var(--ds-ease);
+}
+body.m-thread .p-foot .pv-btn:active { background: var(--m-blue-light); transform: scale(.94); }
+
+/* ---------- 4 · 帖子列表：每行一张轻卡 ---------- */
+body.m-board .thread-item {
+  background: var(--ds-card);
+  border-bottom: 0 !important;
+  border-radius: var(--ds-r-md);
+  margin: 7px 12px;
+  padding: 12px 13px;
+  box-shadow: 0 0 0 .5px var(--ds-ring, transparent), var(--ds-sh-1);
+  transition: transform .13s var(--ds-ease), box-shadow .13s var(--ds-ease);
+}
+body.m-board .thread-item:active {
+  transform: scale(.975);
+  box-shadow: var(--ds-sh-press);
+}
+body.m-board .thread-item .t-title { font-size: calc(var(--content-fs, 17px) * .88); letter-spacing: -.1px; }
+body.m-board .thread-item .t-meta { font-size: calc(var(--content-fs, 17px) * .68); }
+body.m-board .thread-item.active {
+  background: var(--ds-card);
+  box-shadow: inset 0 0 0 1.5px var(--m-blue), var(--ds-sh-1);
+}
+
+/* ---------- 5 · 主页板块格：卡片化 + 统一按压 ---------- */
+body.m-home .mh-card {
+  border-radius: var(--ds-r-md);
+  transition: transform .13s var(--ds-ease), background-color .13s var(--ds-ease);
+}
+body.m-home .mh-card:active { transform: scale(.96); }
+body.m-home .mh-sort {
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+}
+
+/* ---------- 6 · 全部板块：网格块同语汇 ---------- */
+body.m-boards .mb-tile {
+  transition: transform .13s var(--ds-ease), background-color .13s var(--ds-ease);
+  border-radius: var(--ds-r-md);
+}
+body.m-boards .mb-tile:active { transform: scale(.94); }
+
+/* ---------- 7 · 悬浮球：抬高一档阴影，和卡片同一光源 ---------- */
+.m-fab-main { box-shadow: 0 6px 20px rgba(16, 24, 40, .20), 0 1px 3px rgba(16, 24, 40, .10); }
+/* 注意：不要给 .m-fab-menu 加 box-shadow / 背景。
+   它是 162×502 的透明定位容器，收起时子项 opacity:0 但容器仍在文档流，
+   给容器加阴影会在页面上留下一整块灰白污渍。标签胶囊 .fab-lab 自己带样式。 */
+#mFab.open .fab-lab,
+#mBoardFab.open .fab-lab {
+  box-shadow: 0 4px 14px rgba(16, 24, 40, .13), 0 1px 2px rgba(16, 24, 40, .07);
+  border-color: var(--ds-hairline);
+}
+
+/* ---------- 8 · 统一动效曲线 ---------- */
+.m-page, .content-scroll, .mh-card, .thread-item, .post, .mb-tile,
+#mBar, #mBarBack, .p-foot .pv-btn {
+  transition-timing-function: var(--ds-ease);
+}
+
+/* ---------- 9 · 功能性按钮：iOS 填充胶囊（方案 A） ----------
+ * 语汇取自 iOS 17 的 bordered / borderedProminent：
+ *   次要动作 = 主色 12% 淡填充 + 主色文字
+ *   主要动作 = 主色实心 + 白字
+ *   图标钮   = 34px 圆形淡填充
+ * 一律 999 圆角、无描边、无投影，层级只靠填充深浅表达。
+ * 令牌写在 body 上而不是 :root：--nga-blue 是主题块在 body 定义的，
+ * :root 取不到子级变量（这个坑在 --ds-card 上踩过一次）。
+ * ⚠ 本节的适用范围**不含**楼层底部的赞 / 踩 / 引用 / 回复
+ *   （.p-vote / .pv-btn / .p-act-btn），那四个按钮按用户要求保持原样。
+ * ============================================================ */
+body {
+  --ds-btn-h: 32px;
+  --ds-btn-fill: color-mix(in srgb, var(--nga-blue, #2e6da4) 12%, transparent);
+  --ds-btn-fill-2: color-mix(in srgb, var(--nga-blue, #2e6da4) 20%, transparent);
+  --ds-btn-tint: var(--nga-blue, #2e6da4);
+}
+
+/* 9.1 · 图标钮：34px 圆形淡填充 */
+.mh-ic,
+.head-refresh {
+  width: 34px !important;
+  height: 34px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ds-btn-fill) !important;
+  box-shadow: inset 0 0 0 .5px var(--ds-hairline) !important;
+  color: var(--ds-btn-tint) !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+.mh-ic svg, .head-refresh svg { width: 19px !important; height: 19px !important; }
+.mh-ic:active, .head-refresh:active { background: var(--ds-btn-fill-2) !important; }
+
+/* 9.2 · 文字胶囊：顶栏链接 / 加载更多 / 分页 / 弹窗按钮
+   设置页的按钮不在此列 —— iOS 设置里的按钮是整行居中蓝字、无边框无底色，
+   由第 18 节单独定义，套胶囊会变成「一排药丸」。 */
+.head-link,
+.list-pager button,
+body.m-board.left-posts .lp-more .tool-btn,
+#confirmModal .confirm-btns .tool-btn {
+  height: var(--ds-btn-h) !important;
+  min-height: var(--ds-btn-h) !important;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ds-btn-fill) !important;
+  box-shadow: none !important;
+  color: var(--ds-btn-tint) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  line-height: 1 !important;
+  transition: background-color .13s var(--ds-ease), transform .13s var(--ds-ease);
+}
+.head-link:active,
+.list-pager button:active,
+body.m-board.left-posts .lp-more .tool-btn:active,
+#confirmModal .confirm-btns .tool-btn:active {
+  background: var(--ds-btn-fill-2) !important;
+  transform: scale(.96);
+}
+.list-pager button:disabled {
+  background: color-mix(in srgb, var(--m-text-2, #8b97a3) 10%, transparent) !important;
+  color: var(--m-text-3, #a8b2bd) !important;
+  opacity: 1;
+  transform: none;
+}
+
+/* 9.3 · 主要动作：实心主色 + 白字 */
+#confirmModal .confirm-btns .tool-btn.tool-main {
+  background: var(--ds-btn-tint) !important;
+  color: #fff !important;
+}
+#confirmModal .confirm-btns .tool-btn.tool-main:active {
+  background: var(--ds-btn-fill-2) !important;
+}
+#confirmModal .confirm-btns { gap: 10px !important; }
+#confirmModal .confirm-btns .tool-btn { flex: 1; }
+
+/* 9.4 · 悬浮球：标签与圆钮同族，圆钮用主色图标 */
+#mFab .fab-lab,
+#mBoardFab .fab-lab {
+  height: 34px !important;
+  padding: 0 13px !important;
+  border-radius: 999px !important;
+  background: var(--ds-card, #fff) !important;
+  color: var(--m-text) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, .10), 0 0 0 .5px var(--ds-hairline) !important;
+}
+#mFab .fab-btn,
+#mBoardFab .fab-btn {
+  background: var(--ds-card, #fff) !important;
+  color: var(--ds-btn-tint) !important;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, .10), 0 0 0 .5px var(--ds-hairline) !important;
+}
+#mFab .fab-btn:active,
+#mBoardFab .fab-btn:active { background: var(--ds-btn-fill-2) !important; }
+
+/* 翻页是「两枚 46px 箭头共用一个白胶囊」（.m-fab-pair 自己带白底和描边），
+   上面那条给 .fab-btn 填白会把它拆成两个白圆，必须还回去；
+   首页 / 末页的禁用箭头也不能被统一蓝色盖掉，否则看着像可点。 */
+#mBoardFab .m-fab-pair .fab-btn {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ds-btn-tint) !important;
+}
+#mBoardFab .m-fab-pair .fab-btn.off { color: var(--m-text-3, #b6bec7) !important; opacity: .5; }
+
+/* 9.5 · 主页「排序」：同上语汇（原来是白底 + 描边，和淡填充胶囊混在一屏里会打架） */
+body.m-home .mh-sort {
+  height: var(--ds-btn-h) !important;
+  padding: 0 13px 0 11px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ds-btn-fill) !important;
+  color: var(--ds-btn-tint) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+body.m-home .mh-sort svg { opacity: 1; }
+body.m-home .mh-sort:active { background: var(--ds-btn-fill-2) !important; }
+
+/* 9.6 · 顶栏返回键：并入同一族（淡主色填充 + 发丝环） */
+#mBarBack {
+  background: var(--ds-btn-fill) !important;
+  box-shadow: inset 0 0 0 .5px var(--ds-hairline), 0 1px 2px rgba(16, 24, 40, .05) !important;
+  color: var(--ds-btn-tint) !important;
+}
+
+/* ============================================================
+ * 10 · 页面转场（iOS push / pop）
+ * 只用 View Transitions，不动 DOM。浏览器不支持时 setView 会直接瞬切。
+ * 视差方向：新页从右推入 100%→0，旧页同时左退 30%（被新页盖住，
+ * 只在推入过程中从左侧露出一点，就是 iOS 那层视差）；返回时反过来。
+ * ============================================================ */
+html[data-nav] { overflow: hidden; }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: .28s;
+  animation-timing-function: var(--ds-ease, cubic-bezier(.32,.72,0,1));
+  animation-fill-mode: both;
+  /* 快照会带上阴影和圆角残影，统一清掉 */
+  border-radius: 0;
+  box-shadow: none;
+  will-change: transform;
+}
+/* 给被盖住的那页加一道朝内的阴影，分界不用靠底色猜 */
+html[data-nav="forward"]::view-transition-old(root) {
+  animation-name: dsPushOld;
+  box-shadow: 8px 0 20px rgba(0, 0, 0, .10);
+}
+html[data-nav="forward"]::view-transition-new(root) { animation-name: dsPushNew; }
+html[data-nav="back"]::view-transition-old(root) {
+  z-index: 2;
+  animation-name: dsPopOld;
+  box-shadow: -8px 0 20px rgba(0, 0, 0, .10);
+}
+html[data-nav="back"]::view-transition-new(root)    { animation-name: dsPopNew; }
+
+/* 位移一律用 vw，不用 %：
+   ::view-transition-old/new 是快照位图容器，宽度由 UA 的 inset 决定，
+   百分比参照它自身 -> 在部分内核上解析成 0，整段动画等于没动。 */
+/* 退出的那一页只轻微视差 + 极轻压暗。
+   v1.0.19：原来旧页左移 30vw、压暗到 .82，转场中途两页几乎各占半屏、中间
+   一道暗接缝，观感上就是「闪一下」。iOS 真机 push 时旧页只缓缓挪一点点、
+   亮度几乎不变，主要靠新页盖上来。这里把旧页位移收到 8vw、压暗只到 .96，
+   新页依旧整屏从右推入盖住旧页 —— 既保留层次，又不再有割裂感。 */
+@keyframes dsPushOld {
+  to { transform: translate3d(-8vw, 0, 0); filter: brightness(.96); }
+}
+@keyframes dsPushNew { from { transform: translate3d(100vw, 0, 0); } to { transform: none; } }
+@keyframes dsPopOld  {
+  to { transform: translate3d(100vw, 0, 0); filter: brightness(.96); }
+}
+@keyframes dsPopNew  {
+  from { transform: translate3d(-8vw, 0, 0); filter: brightness(.96); }
+  to   { transform: none; filter: none; }
+}
+
+/* v1.0.18：转场期间必须关掉 setView 里那条旧的 .m-view-in。
+   它是「淡入 + 上移 9px」的兜底动画，和 View Transition 叠在一起会变成
+   双重动效（新页一边横向滑入一边纵向淡入），而且第一帧会抖。 */
+html[data-nav] .m-view-in,
+html[data-nav] .content-scroll.page-in-next,
+html[data-nav] .content-scroll.page-in-prev {
+  animation: none !important;
+}
+
+/* 顶栏单独成组、原地不动。
+   不分出来的话它会跟着整页快照一起平移，转场中途屏幕中间会并排出现
+   两个「‹ 版块名」和一个硬接缝。分开后 = 导航栏静止、内容层在它下面滑，
+   和 iOS 的 UINavigationController push 一致。 */
+body #mBar { view-transition-name: dsbar; }
+::view-transition-group(dsbar) { animation: none; }
+::view-transition-old(dsbar),
+::view-transition-new(dsbar) { animation: none; }
+/* 目标页没有顶栏（主页/登录）时，JS 给 #mBar 挂 vt-bar-follow：
+   让顶栏脱离 dsbar 组、跟随整页快照一起滑出/滑入 —— 否则旧顶栏快照
+   被下面的 display:none 隐藏、新顶栏又拍不到，转场全程顶栏空白。
+   同时把毛玻璃换算成不透明白：旧快照里的半透明顶栏会把身后内容
+   烙成一块模糊色带，滑出时正好压在状态栏下方 = 「闪一下模糊色块」。 */
+#mBar.vt-bar-follow {
+  view-transition-name: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--m-panel, #fff) !important;
+}
+/* 滑入的主页头部同样带 blur(20px)：它的快照会把身后滑出的旧页
+   烙成模糊色带（正好压在状态栏下方）。转场期间一并换成不透明。
+   转场结束 data-nav 摘除后毛玻璃自动恢复。 */
+html[data-nav] .mh-head {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--m-panel, #fff) !important;
+}
+
+/* 转场过程中禁掉按压高亮，否则手指还按着会闪一下 */
+html[data-nav] * { -webkit-tap-highlight-color: transparent !important; }
+
+/* ============================================================
+ * 11 · 弹窗：背景缩进去 + iOS 确认框
+ * 13 个弹窗里只有内容型（确认框 / 帮助 / 关于 / 板块选择）适合浮起来，
+ * 发帖、私信这些全屏表单保持原样，所以用白名单 :has() 精确命中。
+ * ============================================================ */
+/* 被弹窗盖住的那一层：缩到 92%，圆角收边。
+   注意 .col-threads 才是板块视图真正可见的那层（#contentPane 在板块视图宽度是 0），
+   顶栏 #mBar 是 fixed 的兄弟节点、不在列表容器里，必须单独缩，
+   否则会出现「顶栏还在原地、内容缩进去了」的错位感。
+   顶栏用 50% 0 的 origin 才能左右对称留白。 */
+.m-page,
+#contentPane,
+.col-threads {
+  transition: transform .32s var(--ds-ease), border-radius .32s var(--ds-ease);
+  transform-origin: 50% 50%;
+}
+body #mBar {
+  transition: transform .32s var(--ds-ease), border-radius .32s var(--ds-ease);
+  transform-origin: 50% 0;
+}
+body:has(#confirmModal:not(.hidden)) .m-page,
+body:has(#helpModal:not(.hidden)) .m-page,
+body:has(#aboutModal:not(.hidden)) .m-page,
+body:has(#boardModal:not(.hidden)) .m-page,
+body:has(#confirmModal:not(.hidden)) #contentPane,
+body:has(#helpModal:not(.hidden)) #contentPane,
+body:has(#aboutModal:not(.hidden)) #contentPane,
+body:has(#boardModal:not(.hidden)) #contentPane,
+body:has(#confirmModal:not(.hidden)) .col-threads,
+body:has(#helpModal:not(.hidden)) .col-threads,
+body:has(#aboutModal:not(.hidden)) .col-threads,
+body:has(#boardModal:not(.hidden)) .col-threads {
+  transform: scale(.92);
+  border-radius: var(--ds-r-md);
+  overflow: hidden;
+}
+body:has(#confirmModal:not(.hidden)) #mBar,
+body:has(#helpModal:not(.hidden)) #mBar,
+body:has(#aboutModal:not(.hidden)) #mBar,
+body:has(#boardModal:not(.hidden)) #mBar {
+  transform: scale(.92);
+  border-radius: var(--ds-r-sm) var(--ds-r-sm) 0 0;
+}
+
+/* 确认框：iOS alert —— 270px、14px 圆角、按钮 44px、中间 0.5px 竖线 */
+#confirmModal .confirm-panel {
+  width: 270px !important;
+  max-width: 84vw !important;
+  background: var(--ds-card, #fff) !important;
+  border: 0 !important;
+  border-radius: var(--ds-r-md) !important;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .22) !important;
+  overflow: hidden;
+  animation: dsAlertIn .22s var(--ds-ease) both;
+}
+@keyframes dsAlertIn {
+  from { opacity: 0; transform: scale(1.12); }
+  to   { opacity: 1; transform: scale(1); }
+}
+#confirmModal .confirm-msg {
+  padding: 19px 16px 17px !important;
+  text-align: center;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+  color: var(--m-text) !important;
+}
+#confirmModal .confirm-btns {
+  display: flex !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  justify-content: stretch !important;
+  border-top: .5px solid var(--ds-hairline);
+}
+/* 覆盖第 9 节的胶囊：alert 按钮必须是「无圆角、无填充、17px 常规字」 */
+#confirmModal .confirm-btns .tool-btn,
+#confirmModal .confirm-btns .tool-btn.tool-main {
+  flex: 1 1 0;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 6px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ds-btn-tint) !important;
+  font-size: 17px !important;
+  font-weight: 400 !important;
+  gap: 0;
+}
+#confirmModal .confirm-btns .tool-btn.tool-main { font-weight: 600 !important; }
+#confirmModal .confirm-btns .tool-btn + .tool-btn {
+  border-left: .5px solid var(--ds-hairline) !important;
+}
+/* alert 里不要图标，iOS 的按钮是纯文字 */
+#confirmModal .confirm-btns .tool-btn .mb-ico { display: none !important; }
+#confirmModal .confirm-btns .tool-btn:active,
+#confirmModal .confirm-btns .tool-btn.tool-main:active {
+  background: rgba(120, 120, 128, .12) !important;
+  transform: none !important;
+}
+
+/* ============================================================
+ * 12 · 按压反馈：整行变淡，不再刷成浅蓝
+ * mobile.css 里有 31 处 :active { background: var(--m-blue-light) }，
+ * 黄系皮肤下浅黄底刷一层浅蓝特别脏。这里统一收口成 iOS 的 opacity。
+ * 楼层底部的赞 / 踩 / 引用 / 回复（.p-vote / .pv-btn / .p-act-btn）按要求不动。
+ * ============================================================ */
+/* 12.1 列表行：内容淡出，背景保持 */
+.ms-item:active,
+.mb-item:active,
+.m-sub-row:active,
+.mh-menu-item:active,
+.mh-sort-row:active,
+.mh-bbtn:active,
+.mh-sort-mv:active,
+.c-tools .c-tool:active,
+#profileMask .prof-tag-mini:active {
+  background: transparent !important;
+  opacity: .5;
+}
+/* 12.2 图标钮：保留淡主色填充，只压不透明度 */
+.mh-ic:active,
+#mBarBack:active,
+#mBarRefresh:active,
+.mbar-btn:active,
+.mh-sort:active,
+.fwd-back:active,
+.msf-back:active,
+.prof-back:active,
+.m-close-back:active,
+.head-refresh:active {
+  opacity: .5;
+  transform: none !important;
+}
+/* 12.3 主按钮：轻微压暗，不改颜色 */
+.mbar-post:active,
+#settingsModal .fav-tools .tool-btn:active,
+.msf-save:active,
+.ms-bp-go:active {
+  opacity: .78;
+}
+/* 12.4 卡片：微缩，保持白底 */
+body.m-home .mh-card:active {
+  background: transparent !important;
+  transform: scale(.96);
+  opacity: .92;
+}
+
+/* 12.5 统一过渡（白名单，不用 * 全局） */
+.thread-item, .ms-item, .mb-item, .m-sub-row, .mh-menu-item,
+.mh-card, .mh-ic, .mbar-btn, .mbar-post, #mBarBack, #mBarRefresh,
+.msf-save, .c-tool, .prof-tag-mini, .m-close-back, .msf-back,
+.prof-back, .fwd-back, .head-refresh, .mh-bbtn, .mh-sort-mv {
+  transition: opacity .13s ease, transform .13s var(--ds-ease),
+              background-color .13s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ============================================================
+ * 13 · 滚动与下拉刷新
+ * ============================================================ */
+/* 13.1 去掉安卓滚到头的蓝色光晕 */
+html, body,
+.m-page, #threadList, #leftPostsView, #leftSearchView,
+.modal, .mSheet-body, #lightbox {
+  overscroll-behavior-y: contain;
+}
+
+/* 13.2 下拉刷新指示器：细灰圈，转起来才显主色（不是彩色进度条） */
+.ds-ptr {
+  position: fixed;
+  left: 50%;
+  /* 必须落在顶栏下方：顶栏是 fixed 且 z-index 更高的毛玻璃条，
+     放在 6px 会被裁掉大半个圆，看着像个残月。 */
+  top: calc(58px + env(safe-area-inset-top, 0px));
+  width: 22px; height: 22px;
+  margin-left: -11px;
+  border-radius: 50%;
+  border: 2px solid rgba(120, 120, 128, .22);
+  border-top-color: var(--ds-btn-tint, #2e6da4);
+  opacity: 0;
+  z-index: 1200;
+  pointer-events: none;
+  transition: opacity .18s ease;
+  box-sizing: border-box;
+}
+/* 拉动中就转，松手进入 refreshing 后保持转 */
+.ds-ptr.on { opacity: 1; animation: dsPtrSpin .78s linear infinite; }
+@keyframes dsPtrSpin { to { transform: rotate(360deg); } }
+
+/* ============================================================
+ * 14 · 列表分割线内缩
+ * 板块列表已经是卡片（靠间距和发丝环分层），不需要线；
+ * 这里给还没卡片化的平面列表补 iOS 那种「从文字左缘起画」的细线。
+ * ============================================================ */
+.ms-item,
+.m-sub-row,
+.mb-item {
+  position: relative;
+}
+.ms-item::after,
+.m-sub-row::after,
+.mb-item::after {
+  content: '';
+  position: absolute;
+  left: 16px; right: 0; bottom: 0;
+  height: 1px;
+  background: var(--ds-hairline);
+  transform: scaleY(.5);
+  transform-origin: 0 100%;
+  pointer-events: none;
+}
+.ms-item:last-child::after,
+.m-sub-row:last-child::after,
+.mb-item:last-child::after { display: none; }
+
+/* ============================================================
+ * 15 · 搜索框：iOS search field
+ * 原来是 44px 胶囊 + 1px 描边；改成 36px 灰底、无边框、内嵌放大镜。
+ * ============================================================ */
+.ms-bar { padding: 8px 12px !important; }
+.ms-bar input {
+  height: 36px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  padding: 0 12px 0 33px !important;
+  background-color: rgba(118, 118, 128, .12) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 16 16' fill='none' stroke='%238A8A90' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='6.9' cy='6.9' r='4.9'/%3E%3Cpath d='M10.6 10.6 14 14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 11px 50%;
+  font-size: 15px !important;
+  box-shadow: none !important;
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+.ms-bar input:focus {
+  border: 0 !important;
+  box-shadow: 0 0 0 3px rgba(46, 109, 164, .13) !important;
+}
+/* 搜索按钮跟着降到同一高度，不然一高一矮 */
+.ms-bar .ms-go,
+.ms-bar button {
+  height: 36px !important;
+  padding: 0 14px !important;
+  border-radius: 999px !important;
+  font-size: 14px !important;
+}
+/* 全部板块页的搜索条同理 */
+.mb-search input {
+  height: 36px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  padding: 0 12px 0 33px !important;
+  background-color: rgba(118, 118, 128, .12) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 16 16' fill='none' stroke='%238A8A90' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='6.9' cy='6.9' r='4.9'/%3E%3Cpath d='M10.6 10.6 14 14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 11px 50%;
+  font-size: 15px !important;
+}
+
+/* ============================================================
+ * 16 · 板块列表标题加粗
+ * ============================================================ */
+body.m-board .thread-item .t-title {
+  font-weight: 600;
+  letter-spacing: -.2px;
+}
+body.m-board .thread-item .t-meta { color: var(--m-text-2); }
+
+/* ============================================================
+ * 17 · 设置页：iOS 分组卡片（标题外置）
+ * ------------------------------------------------------------
+ * 标题已经由 mobile-ui.js 移到 .set-section 前面，加 .set-group-head。
+ * 这里只负责三件事，全部走皮肤变量，不写死颜色：
+ *   1) 标题变成组与组之间的灰小字（左边与卡内文字对齐）
+ *   2) 组间距从 12px 拉到 ~32px（上组卡片底 → 标题 24px → 下组卡片 8px）
+ *   3) 那条 8px 的空隙就是分组的"分隔带"，不额外画线（画线是安卓列表的味道）
+ * ============================================================ */
+
+/* 卡片自身的下间距交给标题，否则会出现「间距 12px + 标题 24px」叠成 36px */
+#settingsModal .set-section {
+  margin-bottom: 0;
+  /* 改用统一的卡片表面令牌。原来写的是 --m-panel，在「NGA 黄·全屏」下
+     拿到的是没提亮的 #FDF7E4，和页底只差 4 级，整组会糊在背景里。
+     走 --ds-card 后三套皮肤自动落到各自调好的卡片色（黄系 #FFFDF7 / #FFFDF6）。 */
+  background: var(--ds-card, var(--m-panel, #fff));
+}
+
+/* 组标题：灰、小、非加粗，左右缩进 16px = 与卡片内文字左缘同一条竖线 */
+#settingsModal .set-group-head {
+  margin: 24px 16px 8px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: .01em;
+  color: var(--m-text-2, #6b7075);
+}
+
+/* 第一组前面不空 24px，只留一点呼吸 */
+#settingsModal .settings-body > .set-group-head:first-child {
+  margin-top: 4px;
+}
+
+/* 标题行右侧的当前值（字号的 14px）：留在右缘，但降到与标题同档的视觉重量，
+   不然 14px 主色蓝压在 13px 灰字旁边太跳 */
+#settingsModal .set-group-head .set-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--m-text-2, #6b7075);
+}
+
+/* 标题行里的补充说明（「消息提醒 · 私信 + 帖子被回复/被引用」）再淡一档，
+   信息保留但不抢标题 */
+#settingsModal .set-group-head .set-fish-tip {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--m-text-3, var(--m-text-2, #8a8f94));
+  opacity: .92;
+}
+
+/* 控件区（卡片）在组标题下方的第一行不再顶一条分割线出来，
+   否则「灰字 + 一条线 + 第一行」三件事挤在一起 */
+#settingsModal .set-section > .check-opt:first-child,
+#settingsModal .set-section > .theme-opt:first-child {
+  border-top: 0;
+}
+
+
+/* ============================================================
+ * 18 · 设置页整体排版：按 iOS「设置」的分组表单重做
+ * ------------------------------------------------------------
+ * 不动 DOM 结构（组头外置、说明外移、长文案拆行都在 mobile-ui.js 里做完了），
+ * 这一节只管尺寸和形状。对照：
+ *   卡片      14px 圆角 + 投影     →  10px 圆角、无投影（靠底色差分）
+ *   行        54px / 15.5px        →  48px / 16.5px
+ *   分割线    1px 顶边、直通到边   →  0.5px 发丝线、左起 16px
+ *   单选      实心圆点             →  右侧蓝色对勾
+ *   按钮      并排淡蓝胶囊         →  整行居中主色文字、行间发丝线
+ *   说明      卡内底部             →  卡片下方 13px 灰字
+ *   色块      34px                 →  30px / 8px 圆角
+ * 选择器统一带 .settings-body 把权重抬到 (1,3,x)，
+ * 这样才能压过 mobile.css 里同名的老规则，不必撒 !important。
+ * ============================================================ */
+
+/* ---------- 18.1 分组卡片：10px 圆角、去掉投影 ---------- */
+#settingsModal .settings-body .set-section {
+  border-radius: 10px;
+  box-shadow: none;
+}
+#settingsModal .settings-body {
+  padding-top: 14px;
+}
+
+/* ---------- 18.2 行：48px、16.5px、垂直居中 ---------- */
+#settingsModal .settings-body .check-opt {
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 16.5px;
+  line-height: 1.36;
+  border-top: 0 !important;
+  position: relative;
+}
+#settingsModal .settings-body .theme-opt {
+  min-height: 50px;
+  padding: 10px 16px;
+  font-size: 16.5px;
+  font-weight: 400;
+  border-top: 0 !important;
+  position: relative;
+}
+
+/* ---------- 18.3 行间发丝线：0.5px、左起 16px ----------
+   用 ::before 画 1px 再 scaleY(.5)，比直接写 0.5px 边框在各版本
+   WebView 上都更稳定（0.5px 边框有的会渲染成 0 直接消失）。 */
+#settingsModal .settings-body .check-opt:not(:first-child)::before,
+#settingsModal .settings-body .theme-opt:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  left: 16px; right: 0; top: 0;
+  height: 1px;
+  background: var(--m-line, #e4e7eb);
+  transform: scaleY(.5);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* ---------- 18.4 皮肤单选：实心圆点 → 蓝色对勾 ---------- */
+#settingsModal .settings-body .theme-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+#settingsModal .settings-body input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#settingsModal .settings-body input[type="radio"]::after {
+  display: none;
+}
+#settingsModal .settings-body input[type="radio"]:checked::after {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: auto;
+  left: 5px;
+  top: 2px;
+  width: 8px;
+  height: 14px;
+  border-radius: 0;
+  background: none;
+  border-right: 2.1px solid var(--m-act, #2e6da4);
+  border-bottom: 2.1px solid var(--m-act, #2e6da4);
+  transform: rotate(41deg);
+  transform-origin: 50% 55%;
+}
+
+/* ---------- 18.5 开关行：主/副标题两层 ---------- */
+#settingsModal .settings-body .opt-main {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#settingsModal .settings-body .opt-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--m-text-2, #6b7075);
+}
+
+/* ---------- 18.6 说明文字：卡片下方的 footer ---------- */
+#settingsModal .set-foot {
+  margin: -2px 16px 8px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--m-text-2, #6b7075);
+}
+
+/* ---------- 18.7 按钮：整行居中主色文字，行间发丝线 ----------
+   iOS 设置里没有「并排两颗描边胶囊」这回事，都是一行一个、
+   纯文字、无底色，点下去整行泛灰。 */
+#settingsModal .settings-body .fav-tools {
+  display: block;
+  padding: 0;
+}
+#settingsModal .settings-body .fav-tools .tool-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--m-act, #2e6da4) !important;
+  font-size: 16.5px;
+  font-weight: 400;
+  position: relative;
+  transform: none;
+}
+#settingsModal .settings-body .fav-tools .tool-btn + .tool-btn::before {
+  content: '';
+  position: absolute;
+  left: 16px; right: 0; top: 0;
+  height: 1px;
+  background: var(--m-line, #e4e7eb);
+  transform: scaleY(.5);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+#settingsModal .settings-body .fav-tools .tool-btn:active {
+  background: var(--m-act-bg, #eef4fa) !important;
+  opacity: 1;
+  transform: none;
+}
+/* 文件选择框是隐藏的，不参与布局，别把相邻选择器断掉 */
+#settingsModal .settings-body .fav-tools input[type="file"] { display: none; }
+
+/* ---------- 18.8 滑块：轨道收到 iOS 的 4px ---------- */
+#settingsModal .settings-body input[type="range"] {
+  height: 42px;
+  margin: 0 16px 8px;
+}
+#settingsModal .settings-body input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--m-line, #dfe4ea);
+}
+#settingsModal .settings-body input[type="range"]::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -11px;
+  border: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .06);
+}
+
+/* ---------- 18.9 组头里的当前值 ---------- */
+#settingsModal .set-group-head .set-val {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 18.10 顶部：iOS 导航条（标题居中）----------
+   v1.0.27：右上角「完成」按钮特例删除——设置页统一走左上角
+   「‹ 返回」，头部/标题/返回键样式并入 22.1 通用白名单。 */
+#settingsModal .modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 46px;
+  padding: 4px 64px;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--ds-hairline, rgba(0, 0, 0, .08));
+}
+#settingsModal .modal-head > div { flex: none; min-width: 0; }
+#settingsModal .modal-title {
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--m-text);
+  letter-spacing: -.01em;
+}
+/* 副标题在导航条里没位置，信息已经在分组标题里 */
+#settingsModal .modal-sub { display: none; }
+
+/* 组头里那条补充说明（「消息提醒 · 私信 + 帖子被回复」）跟标题同色同行，
+   读起来像标题的后半句。加一个中点并再压一档，让它明确是副信息。 */
+#settingsModal .set-group-head .set-fish-tip {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: .72;
+}
+#settingsModal .set-group-head .set-fish-tip::before {
+  content: '·';
+  margin-right: 5px;
+  opacity: .8;
+}
+
+/* ============================================================
+ * 19 · 顶栏标题：进出帖子不跳字号，转场不叠影
+ * ============================================================ */
+/* dsbar 是独立快照组、原地不动；旧的「板块名」快照和新的「帖子标题」
+   快照会同时画在同一个位置，两层错位就成了黑字后面拖一层灰字
+   （用户说的「切换阴影」）。旧层直接不画，只留新层。 */
+::view-transition-old(dsbar) { display: none !important; }
+
+/* 板块名原来是 15px/600，帖子标题 17.5px/700 —— 进帖那一下字号突然变大。
+   统一到 16.5px/600：板块名不缩，帖子标题不跳，进出只是一个文字替换。 */
+#mBarTitle,
+body.m-thread.head-expanded #mBarTitle,
+body.m-thread.head-slim #mBarTitle {
+  font-size: 16.5px !important;
+  font-weight: 600 !important;
+}
+
+/* ============================================================
+ * 20 · 用户资料页 iOS 化
+ * 只改样式，不动 DOM；原生按钮/标签/记录点击照旧。
+ * 卡片统一走 --ds-card（三套皮肤都与页底拉出明度差），
+ * 不用设置页踩过的 --m-panel（yellowfull 下会糊进背景）。
+ * ============================================================ */
+#profileMask, #profileMask .prof-panel { background: var(--m-bg) !important; }
+
+/* 导航条：iOS 居中标题 + 细 chevron 返回，0.5px 发丝线 */
+#profileMask .prof-nav {
+  position: relative;
+  box-sizing: border-box;
+  height: calc(52px + env(safe-area-inset-top, 0px));
+  min-height: 0;
+  padding: env(safe-area-inset-top, 0px) 8px 0;
+  background: var(--ds-card);
+  border-bottom: 0;
+}
+#profileMask .prof-nav::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0;
+  height: 1px; background: var(--ds-hairline);
+  transform: scaleY(.5); transform-origin: bottom;
+}
+#profileMask .prof-nav .prof-nav-t {
+  position: absolute; left: 56px; right: 56px;
+  top: env(safe-area-inset-top, 0px);
+  height: 52px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 600; letter-spacing: .01em;
+  color: var(--m-text);
+  pointer-events: none;
+}
+#profileMask .prof-nav .prof-back {
+  position: relative; z-index: 1;
+  width: 44px; height: 44px;
+  background: transparent; border-radius: 10px;
+  color: var(--m-act, var(--m-blue));
+}
+#profileMask .prof-nav .prof-back svg { width: 22px; height: 22px; }
+
+/* Hero：头像居中放大，昵称与私信胶囊竖排，UID / 属地 / 签名都居中 */
+#profileMask .prof-bar,
+#profileMask .prof-hero,
+#profileMask #profTags { background: var(--ds-card); }
+#profileMask .prof-hero {
+  flex-direction: column; align-items: center; text-align: center;
+  gap: 10px; padding: 20px 16px 16px;
+}
+#profileMask .prof-avatar {
+  width: 76px; height: 76px; border-radius: 50%;
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+}
+#profileMask .prof-id {
+  width: 100%;
+  display: flex; flex-direction: column; align-items: center;
+}
+#profileMask .prof-name-row {
+  width: 100%; flex-direction: column; gap: 10px;
+}
+#profileMask .prof-name {
+  font-size: 21px; font-weight: 600; line-height: 1.25;
+  letter-spacing: -.01em;
+}
+#profileMask .prof-pm-mini {
+  width: auto; height: 32px; padding: 0 16px;
+  border: 0; border-radius: 999px;
+  background: var(--ds-btn-fill); color: var(--m-act, var(--m-blue));
+  font-size: 13.5px; gap: 6px;
+}
+#profileMask .prof-pm-mini::before { content: '发私信'; }
+#profileMask .prof-pm-mini svg { width: 15px; height: 15px; }
+#profileMask .prof-meta-row { justify-content: center; margin-top: 0; gap: 6px; }
+#profileMask .prof-uid,
+#profileMask .prof-sign {
+  font-size: 12.5px; color: var(--m-text-2);
+}
+#profileMask .prof-sign { margin-top: 0; }
+#profileMask .pl-chip {
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--ds-btn-fill); color: var(--m-text-2);
+  font-size: 11.5px;
+}
+#profileMask .prof-tag-mini {
+  height: 24px; padding: 0 10px;
+  border: 0; border-radius: 999px;
+  background: var(--ds-btn-fill); color: var(--m-act, var(--m-blue));
+  font-size: 11.5px; line-height: 24px;
+}
+#profileMask .prof-tagbar { background: var(--ds-card); padding: 0 16px 14px; }
+#profileMask .prof-tagbar input {
+  border: 0; border-radius: 10px;
+  background: var(--ds-btn-fill); font-size: 14px;
+}
+#profileMask #profTags {
+  display: flex; justify-content: center; flex-wrap: wrap;
+  gap: 6px; padding: 0 16px 16px;
+}
+
+/* Tab：iOS 分段控件（整条灰底，选中段白底微阴影） */
+#profileMask .prof-tabs {
+  margin: 12px 12px 10px; padding: 3px;
+  background: var(--ds-btn-fill); border: 0; border-radius: 9px;
+  gap: 0;
+}
+#profileMask .prof-tab {
+  flex: 1 0 auto; min-width: 70px; height: 30px;
+  border: 0; border-radius: 7px;
+  background: transparent; color: var(--m-text-2);
+  font-size: 13px;
+}
+#profileMask .prof-tab.active {
+  background: var(--ds-card); color: var(--m-act, var(--m-blue));
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .07);
+}
+#profileMask .prof-searchbar { padding: 0 12px 10px; background: transparent; }
+#profileMask .prof-searchbar input {
+  height: 36px; border: 0; border-radius: 10px;
+  background: var(--ds-btn-fill); font-size: 14px; padding: 0 12px;
+}
+
+/* 内容区：iOS 分组卡片，去掉金线 / 竖分隔 / 提示卡底色 */
+#profileMask .prof-web-wrap,
+#profileMask .prof-list,
+#profileMask .prof-report {
+  padding: 0 12px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: var(--m-bg);
+}
+#profileMask .pi-overview {
+  margin: 0; padding: 14px;
+  background: var(--ds-card); border: 0; border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .03);
+}
+#profileMask .pi-overview-t {
+  font-size: 13px; font-weight: 600; color: var(--m-text-2);
+  margin-bottom: 10px;
+}
+#profileMask .pi-overview-t::before { display: none; }
+#profileMask .pi-grid { margin-top: 0; }
+#profileMask .pi-card + .pi-card { border-left: 0; }
+#profileMask .pi-card b { font-size: 17px; font-weight: 600; }
+#profileMask .pi-card span { font-size: 11.5px; }
+#profileMask .pi-sign,
+#profileMask .pi-note {
+  margin: 10px 2px 0; padding: 0 4px;
+  background: transparent; border-radius: 0;
+  font-size: 12px; color: var(--m-text-2); line-height: 1.55;
+}
+
+/* 发帖 / 回复记录：独立圆角卡片，标题与元信息上下两行 */
+#profileMask .prof-list .history-item {
+  display: flex; flex-direction: column; align-items: stretch; gap: 5px;
+  padding: 12px 14px; margin-bottom: 8px;
+  background: var(--ds-card); border: 0; border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .03);
+}
+#profileMask .prof-list .history-item .h-title {
+  font-size: 15px; font-weight: 600; color: var(--m-text);
+  white-space: normal; line-height: 1.4;
+}
+#profileMask .prof-list .history-item .h-snippet {
+  display: block; margin-top: 2px;
+  font-size: 12.5px; font-weight: 400; color: var(--m-text-2);
+}
+#profileMask .prof-list .history-item .h-meta {
+  font-size: 12px; color: var(--m-text-2);
+}
+#profileMask .prof-list .placeholder,
+#profileMask .prof-list .error-box {
+  background: var(--ds-card); border-radius: 10px;
+  padding: 20px 14px; text-align: center;
+  color: var(--m-text-2); font-size: 13px;
+}
+
+/* 打标签确认按钮：iOS 胶囊（主色实心，跟表单底部主按钮同族）。
+   mobile.css 的 .tool-btn.tool-main 用 !important 上色，这里同权重覆盖。 */
+#profileMask .prof-tagbar .tool-btn {
+  height: 36px !important; min-height: 36px !important;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--m-act, var(--m-blue)) !important;
+  color: #fff !important;
+  box-shadow: none;
+  font-size: 13.5px !important; font-weight: 600 !important;
+  display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1 !important;
+  transition: background-color .13s var(--ds-ease), transform .13s var(--ds-ease);
+}
+#profileMask .prof-tagbar .tool-btn:active {
+  background: var(--ds-btn-fill-2) !important;
+  color: var(--m-act, var(--m-blue)) !important;
+  transform: scale(.96);
+}
+
+/* ============================================================
+ * 21 · 悬浮球三个功能面板 iOS 化（跳转 / 摆放位置 / 子板块）
+ * 只改样式，不动 DOM 与点击逻辑。
+ * 统一规则：顶部抓手条 + 居中标题 + 纯文字主色按钮 +
+ * 0.5px 发丝线内缩 + 单选改对勾。卡片色一律 --ds-card
+ * （--m-panel 在 yellowfull 下会糊进背景）。
+ * ============================================================ */
+
+/* ---- 21.1 通用抽屉：抓手条 / 卡片底 / 居中标题 / 文字按钮 ---- */
+.mSheet-panel,
+.jump-panel.jp-sheet {
+  background: var(--ds-card) !important;
+}
+/* 抓手条：iOS 底部抽屉的标志性小横条 */
+.mSheet-panel::before,
+.jump-panel.jp-sheet::before {
+  content: ''; position: absolute; left: 50%; top: 8px;
+  width: 36px; height: 4px; margin-left: -18px;
+  border-radius: 2px; background: var(--m-text-3, #c7c9cc);
+  opacity: .55;
+}
+.mSheet .mSheet-head,
+#mFabPosSheet .mSheet-head,
+#mSubSheet .mSheet-head {
+  position: relative;
+  padding: 24px 16px 12px;
+  border-bottom: 0;
+  justify-content: center;
+}
+.mSheet .mSheet-head > div:first-child {
+  width: 100%; text-align: center;
+}
+.mSheet .mSheet-t {
+  font-size: 17px; font-weight: 600;
+  letter-spacing: .01em;
+}
+.mSheet .mSheet-s {
+  margin: 3px auto 0; max-width: 32em;
+  font-size: 11.5px; line-height: 1.45;
+  color: var(--m-text-2);
+  text-align: center;
+}
+.mSheet .mSheet-done,
+#mFabPosSheet .mSheet-done,
+#mSubSheet .mSheet-done {
+  position: absolute; right: 16px; top: 22px;
+  height: auto; margin: 0; padding: 0;
+  border: 0; border-radius: 0;
+  background: transparent;
+  color: var(--m-act, var(--m-blue));
+  font-size: 15.5px; font-weight: 600;
+}
+.mSheet .mSheet-body { padding: 0 0 8px; }
+
+/* 分隔线内缩 16px + 0.5px 发丝线（不写 border:.5px，部分 WebView 会渲染成 0） */
+.pos-opt,
+.m-sub-row {
+  position: relative;
+  border-bottom: 0 !important;
+}
+.pos-opt::after,
+.m-sub-row::after {
+  content: ''; position: absolute; left: 16px; right: 0; bottom: 0;
+  height: 1px; background: var(--ds-hairline, var(--m-line));
+  transform: scaleY(.5); transform-origin: bottom;
+}
+.pos-opt:last-child::after,
+.m-sub-row:last-child::after { display: none; }
+.pos-opt:active,
+.m-sub-row:active { background: var(--ds-btn-fill); }
+
+/* ---- 21.2 摆放位置：单选圆点 → 蓝色对勾（与设置页第 18 节一致） ---- */
+.pos-dot {
+  width: 22px; height: 22px;
+  border: 1.5px solid var(--ds-hairline, var(--m-line));
+}
+.pos-opt.on .pos-dot {
+  background: var(--m-act, var(--m-blue));
+  border-color: var(--m-act, var(--m-blue));
+}
+.pos-opt.on .pos-dot::after {
+  content: ''; position: absolute;
+  left: 6px; top: 3px;
+  width: 6px; height: 10px;
+  border: solid #fff; border-width: 0 2px 2px 0;
+  background: transparent; border-radius: 0;
+  transform: rotate(41deg);
+}
+
+/* ---- 21.3 子板块：图标改圆角方形 + 名称/副标题层级 ---- */
+.m-sub-ico { border-radius: 9px; }
+.m-sub-name { font-size: 16px; font-weight: 500; }
+.m-sub-meta { font-size: 12px; }
+
+/* ---- 21.4 跳转面板：居中标题 + 文字按钮 + 分组卡片墙 ---- */
+.jump-panel.jp-sheet .jp-head {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px 0 12px;
+  text-align: center;
+  font-size: 17px; font-weight: 600;
+}
+.jump-panel.jp-sheet .jp-x {
+  position: absolute; right: 0; top: 20px;
+  border: 0; background: transparent; border-radius: 0;
+  padding: 0; font-size: 15.5px; font-weight: 600;
+  color: var(--m-act, var(--m-blue));
+}
+.jump-panel.jp-sheet .jp-info {
+  text-align: center; font-size: 13px;
+  color: var(--m-text-2); margin: 0 0 4px;
+}
+.jump-panel.jp-sheet .jp-label {
+  font-size: 12px; color: var(--m-text-2);
+  letter-spacing: .3px; margin: 14px 2px 8px;
+}
+.jump-panel.jp-sheet .jp-page {
+  background: var(--ds-btn-fill);
+  color: var(--m-act, var(--m-blue));
+  font-weight: 600;
+}
+.jump-panel.jp-sheet .jp-page.cur {
+  background: var(--m-act, var(--m-blue)); color: #fff;
+}
+.jump-panel.jp-sheet .jp-floor {
+  background: var(--ds-card);
+  color: var(--m-text);
+  box-shadow: 0 0 0 .5px var(--ds-hairline, var(--m-line));
+}
+.jump-panel.jp-sheet .jp-floor.in-page {
+  background: var(--ds-btn-fill);
+  color: var(--m-act, var(--m-blue));
+  box-shadow: 0 0 0 .5px var(--m-act, var(--m-blue));
+}
+.jump-panel.jp-sheet .jp-go { border-top-color: var(--ds-hairline, var(--m-line)); }
+.jump-panel.jp-sheet .jp-go input {
+  background: var(--ds-btn-fill);
+}
+.jump-panel.jp-sheet .jp-go button {
+  background: transparent;
+  color: var(--m-act, var(--m-blue));
+  font-weight: 600;
+}
+.jump-panel.jp-sheet .jp-foot .c-btn {
+  background: var(--ds-btn-fill);
+  color: var(--m-text-2);
+}
+
+/* ============================================================
+ * 22 · 弹窗 iOS 化（一批）：通用头部 + 账号面板 + 收藏排序
+ * 策略：全部放本节，用「弹窗 ID 白名单」精确命中，不动 style.css/mobile.css。
+ * 设置页(#settingsModal)已在 17/18 节单独做过、确认框在 11 节，均排除在外。
+ * 返回键 m-close-back 是字符 ‹（偏心）：font-size:0 + ::before 画 SVG chevron。
+ * ============================================================ */
+
+/* ---- 22.1 通用弹窗头部：iOS 导航栏（返回在左、标题居中、去副标题挤压）---- */
+/* 命中「头部是 modal-head + m-close-back」的弹窗；composer 有自己的头部布局，单列 */
+#historyModal .modal-head,
+#myPostsModal .modal-head,
+#msgModal .modal-head,
+#boardModal .modal-head,
+#subModal .modal-head,
+#pmComposeModal .modal-head,
+#helpModal .modal-head,
+#aboutModal .modal-head,
+#composerModal .modal-head,
+#postModal .modal-head,
+#settingsModal .modal-head {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 52px;
+  padding: 8px 12px;
+  background: var(--ds-card);
+  border-bottom: 0;
+}
+#historyModal .modal-head > div,
+#myPostsModal .modal-head > div,
+#msgModal .modal-head > div,
+#boardModal .modal-head > div,
+#subModal .modal-head > div,
+#pmComposeModal .modal-head > div,
+#helpModal .modal-head > div,
+#aboutModal .modal-head > div,
+#settingsModal .modal-head > div {
+  position: absolute; left: 60px; right: 60px;
+  text-align: center; pointer-events: none;
+}
+#historyModal .modal-title,
+#myPostsModal .modal-title,
+#msgModal .modal-title,
+#boardModal .modal-title,
+#subModal .modal-title,
+#pmComposeModal .modal-title,
+#helpModal .modal-title,
+#aboutModal .modal-title,
+#composerModal .modal-head .modal-title,
+#postModal .modal-head .modal-title {
+  font-size: 17px; font-weight: 600; letter-spacing: .01em;
+  color: var(--m-text);
+}
+/* 副标题：iOS 导航栏不放副标题，压成极小的居中灰字（保留信息但不抢主标题） */
+#historyModal .modal-sub,
+#myPostsModal .modal-sub,
+#msgModal .modal-sub,
+#boardModal .modal-sub,
+#subModal .modal-sub,
+#pmComposeModal .modal-sub,
+#helpModal .modal-sub,
+#aboutModal .modal-sub {
+  font-size: 11px; color: var(--m-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 返回键：字符 ‹ → SVG chevron；统一 44px 热区 */
+#historyModal .m-close-back,
+#myPostsModal .m-close-back,
+#msgModal .m-close-back,
+#boardModal .m-close-back,
+#subModal .m-close-back,
+#pmComposeModal .m-close-back,
+#helpModal .m-close-back,
+#aboutModal .m-close-back,
+#settingsModal .m-close-back,
+#composerModal .modal-head .modal-close,
+#postModal .modal-head .modal-close {
+  position: absolute; left: 6px; top: 50%;
+  width: 44px; height: 44px; min-width: 44px;
+  margin-top: -22px; padding: 0;
+  font-size: 0 !important; line-height: 0;
+  color: var(--m-act, var(--m-blue));
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; background: transparent;
+}
+.m-close-back::before,
+#composerModal .modal-head .modal-close::before,
+#postModal .modal-head .modal-close::before {
+  content: '';
+  width: 11px; height: 11px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  margin-top: 2px; border-radius: 1px;
+}
+.m-close-back:active,
+#composerModal .modal-head .modal-close:active,
+#postModal .modal-head .modal-close:active { background: var(--ds-btn-fill); }
+/* 头部底部分隔线（发丝） */
+#historyModal .modal-head::after,
+#myPostsModal .modal-head::after,
+#msgModal .modal-head::after,
+#boardModal .modal-head::after,
+#subModal .modal-head::after,
+#pmComposeModal .modal-head::after,
+#helpModal .modal-head::after,
+#aboutModal .modal-head::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0;
+  height: 1px; background: var(--ds-hairline);
+  transform: scaleY(.5); transform-origin: bottom;
+}
+/* 弹窗主体去白底描边，改卡片色 */
+#historyModal .modal, #myPostsModal .modal, #msgModal .modal,
+#boardModal .modal, #subModal .modal, #pmComposeModal .modal,
+#helpModal .modal, #aboutModal .modal {
+  background: var(--ds-card) !important;
+}
+
+/* ---- 22.2 账号面板：头像居中 + 退出登录红色文字按钮 ---- */
+#mAccountSheet .m-acc-body { padding: 12px 0 calc(16px + env(safe-area-inset-bottom,0px)); }
+#mAccountSheet .m-acc-hero {
+  flex-direction: column; align-items: center; text-align: center;
+  gap: 8px; padding: 16px 16px 18px;
+}
+#mAccountSheet .m-acc-ava {
+  width: 68px; height: 68px; border-radius: 50%;
+  font-size: 34px; line-height: 68px;
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+}
+#mAccountSheet .m-acc-name { font-size: 20px; font-weight: 600; }
+#mAccountSheet .m-acc-id { display: flex; flex-direction: column; align-items: center; }
+#mAccountSheet .m-acc-list {
+  margin: 0 12px; padding: 0;
+  background: var(--ds-card); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+}
+#mAccountSheet .m-acc-item {
+  position: relative;
+  padding: 13px 16px; font-size: 16px;
+  border-bottom: 0;
+}
+#mAccountSheet .m-acc-item::after {
+  content: ''; position: absolute; left: 16px; right: 0; bottom: 0;
+  height: 1px; background: var(--ds-hairline); transform: scaleY(.5); transform-origin: bottom;
+}
+#mAccountSheet .m-acc-item:last-child::after { display: none; }
+#mAccountSheet .m-acc-arrow { font-size: 18px; color: var(--m-text-3); }
+#mAccountSheet .m-acc-out {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: auto; margin: 12px auto 0; padding: 10px 20px;
+  border: 0; border-radius: 0; background: transparent;
+  color: #c0392b; font-size: 16px; font-weight: 500;
+}
+#mAccountSheet .m-acc-out .m-acc-ic { color: #c0392b; }
+
+/* ---- 22.3 收藏排序：保存 → 主色文字按钮 ---- */
+#mhSortSheet .msf-save {
+  border: 0; background: transparent; border-radius: 0;
+  color: var(--m-act, var(--m-blue));
+  font-size: 15.5px; font-weight: 600;
+  padding: 0;
+}
+#mhSortSheet .msf-save .mb-ico { display: none; }
+#mhSortSheet .msf-tip { font-size: 12px; color: var(--m-text-3); }
+
+/* ---- 22.4 通用工具按钮：描边胶囊 → iOS 文字按钮 ---- */
+/* 历史「清空历史」、消息「全部已读/刷新」、私信「加载更多」等 */
+#historyModal .modal-tools .tool-btn,
+#myPostsModal .modal-tools .tool-btn,
+#msgModal .msg-tabs .tool-btn.msg-act,
+#msgModal .msg-more .tool-btn {
+  border: 0; background: transparent; border-radius: 0;
+  box-shadow: none;
+  color: var(--m-act, var(--m-blue));
+  font-size: 14px; font-weight: 500;
+  padding: 0 8px;
+}
+#historyModal .modal-tools .tool-btn .mb-ico,
+#msgModal .msg-tabs .tool-btn.msg-act .msg-act-ico { display: none; }
+/* 副标题与标题拉开一点距离 */
+#historyModal .modal-head .modal-sub,
+#myPostsModal .modal-head .modal-sub,
+#msgModal .modal-head .modal-sub,
+#boardModal .modal-head .modal-sub,
+#subModal .modal-head .modal-sub,
+#pmComposeModal .modal-head .modal-sub,
+#helpModal .modal-head .modal-sub,
+#aboutModal .modal-head .modal-sub { margin-top: 2px; }
+
+/* ---- 22.5 浏览历史 / 我的发言：列表改 iOS 分组卡片 ---- */
+#historyModal .modal-list,
+#myPostsModal .modal-list {
+  padding: 12px;
+  background: var(--m-bg);
+}
+#historyModal .history-item,
+#myPostsModal .history-item {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  text-align: left;
+  padding: 12px 14px; margin-bottom: 8px;
+  background: var(--ds-card); border: 0; border-radius: 10px;
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+}
+#historyModal .history-item .h-title,
+#myPostsModal .history-item .h-title {
+  font-size: 15px; font-weight: 600; color: var(--m-text);
+  white-space: normal; line-height: 1.4;
+}
+#historyModal .history-item .h-snippet,
+#myPostsModal .history-item .h-snippet {
+  display: block; margin-top: 2px;
+  font-size: 12.5px; font-weight: 400; color: var(--m-text-2);
+  white-space: normal;
+}
+#historyModal .history-item .h-meta,
+#myPostsModal .history-item .h-meta {
+  font-size: 12px; color: var(--m-text-2);
+}
+#historyModal .placeholder,
+#myPostsModal .placeholder,
+#historyModal .error-box,
+#myPostsModal .error-box {
+  background: var(--ds-card); border-radius: 10px;
+  padding: 24px 14px; text-align: center;
+  color: var(--m-text-2); font-size: 13.5px;
+}
+
+/* ---- 22.6 消息弹窗：标签改 iOS 分段控件 ---- */
+#msgModal .msg-tabs {
+  position: relative;
+  display: flex; align-items: center; gap: 0;
+  margin: 10px 12px; padding: 3px;
+  background: var(--ds-btn-fill); border: 0; border-radius: 9px;
+}
+#msgModal .msg-tab {
+  flex: 1; min-width: 0; height: 32px;
+  border: 0; border-radius: 7px;
+  background: transparent; color: var(--m-text-2);
+  font-size: 13px; font-weight: 500;
+  box-shadow: none;
+}
+#msgModal .msg-tab.active {
+  background: var(--ds-card); color: var(--m-act, var(--m-blue));
+  font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+#msgModal .msg-badge { background: var(--m-act, var(--m-blue)); }
+/* 全部已读/刷新：移到分段控件下方右侧单独一行（原来挤在副标题右边且互相重叠） */
+#msgModal .msg-flex { display: none; }
+#msgModal .msg-tabs { margin-bottom: 40px; }
+#msgModal .msg-tabs .tool-btn.msg-act {
+  position: absolute; top: calc(100% + 6px);
+  transform: none; padding: 6px 8px; font-size: 13px;
+}
+#msgModal #msgReadAllBtn { right: 64px; }
+#msgModal #msgRefreshBtn { right: 0; }
+#msgModal .msg-body { padding: 0 0 env(safe-area-inset-bottom,0px); }
+/* 消息列表行改分组卡片 */
+#msgModal .msg-list { padding: 0 12px 12px; }
+#msgModal .msg-item,
+#msgModal .notice-item,
+#msgModal .pm-item {
+  display: block; text-align: left;
+  padding: 12px 14px; margin-bottom: 8px;
+  background: var(--ds-card); border: 0; border-radius: 10px;
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+  color: var(--m-text);
+}
+
+/* ---- 22.7 回复/发帖/私信表单：按钮 iOS 化 ---- */
+/* composer/post 是全屏导航条，标题 div 也要绝对居中（22.1 的列表漏了这两个） */
+#composerModal .modal-head > div,
+#postModal .modal-head > div {
+  position: absolute; left: 60px; right: 60px;
+  text-align: center; pointer-events: none;
+}
+#composerModal .modal-head .modal-sub,
+#postModal .modal-head .modal-sub {
+  margin-top: 2px; font-size: 11px; color: var(--m-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 底部按钮条：次要=主色文字，主要=主色实心胶囊 */
+#composerModal .post-foot .composer-btns .tool-btn,
+#postModal .post-foot .composer-btns .tool-btn,
+#pmComposeModal .post-foot .composer-btns .tool-btn,
+#fwdPreviewModal .fwd-foot .composer-btns .tool-btn {
+  height: 44px; min-height: 44px;
+  border-radius: 10px;
+  font-size: 15px; font-weight: 500;
+}
+/* 次要按钮（官方编辑器/插入图片/上传附件/复制/保存）：淡填充 + 主色字 */
+#composerModal #composerOfficialBtn,
+#composerModal .composer-btns .tool-btn:not(.tool-main),
+#postModal .composer-btns .tool-btn:not(.tool-main),
+#pmComposeModal .composer-btns .tool-btn:not(.tool-main),
+#fwdPreviewModal .composer-btns .tool-btn:not(.tool-main) {
+  background: var(--ds-btn-fill) !important;
+  border: 0 !important;
+  color: var(--m-act, var(--m-blue)) !important;
+  box-shadow: none;
+}
+/* 主要按钮（发布/发送/转发微信）：主色实心 */
+#composerModal .composer-btns .tool-btn.tool-main,
+#postModal .composer-btns .tool-btn.tool-main,
+#pmComposeModal .composer-btns .tool-btn.tool-main,
+#fwdPreviewModal .composer-btns .tool-btn.tool-main {
+  background: var(--m-act, var(--m-blue)) !important;
+  border: 0 !important; color: #fff !important;
+}
+#pmComposeModal #pmSendBtn { background: var(--m-act, var(--m-blue)) !important; }
+/* 正文输入区：iOS 备忘录是白底大输入框，不是灰底（灰底只用于搜索框） */
+#composerModal #composerContent,
+#pmComposeModal textarea,
+#postModal textarea {
+  border: 0; border-radius: 10px;
+  background: var(--ds-card);
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+  font-size: 15.5px;
+}
+#composerModal .composer-body,
+#pmComposeModal .pm-compose-body { background: var(--m-bg); }
+/* 转发图片预览：复制/保存/转发微信三按钮 */
+#fwdPreviewModal .fwd-foot .composer-btns .tool-btn { flex: 1; }
+
+/* ---- 22.8 板块管理 / 置顶帖子：列表行改分组卡片 ---- */
+#boardModal .board-columns { padding: 0 12px 12px; gap: 10px; }
+#boardModal .board-col { padding: 0; }
+#boardModal .board-col + .board-col { border-left: 0; }
+#boardModal .board-col-head {
+  font-size: 12px; color: var(--m-text-2);
+  padding: 10px 2px 6px; margin: 0;
+}
+#boardModal .modal-list,
+#boardModal .fav-list {
+  padding: 0; border: 0; border-radius: 10px;
+  background: var(--ds-card);
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+}
+#boardModal .picker-group {
+  background: var(--ds-btn-fill);
+  border-bottom: 0; color: var(--m-text-2);
+  font-size: 12px;
+}
+#boardModal .picker-item {
+  position: relative;
+  padding: 11px 14px; border-bottom: 0;
+  font-size: 15px; color: var(--m-text);
+}
+#boardModal .picker-item::after {
+  content: ''; position: absolute; left: 14px; right: 0; bottom: 0;
+  height: 1px; background: var(--ds-hairline); transform: scaleY(.5); transform-origin: bottom;
+}
+#boardModal .fav-item {
+  position: relative;
+  padding: 11px 14px; border-bottom: 0;
+  background: var(--ds-card);
+}
+#boardModal .fav-item::after {
+  content: ''; position: absolute; left: 14px; right: 0; bottom: 0;
+  height: 1px; background: var(--ds-hairline); transform: scaleY(.5); transform-origin: bottom;
+}
+#boardModal .fav-item .fi-btn { border: 0; background: transparent; color: var(--m-act, var(--m-blue)); }
+#subModal .modal-list { padding: 12px; background: var(--m-bg); }
+#subModal .result-item {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  text-align: left;
+  padding: 12px 14px; margin-bottom: 8px;
+  background: var(--ds-card); border: 0; border-radius: 10px;
+  box-shadow: 0 0 0 .5px var(--ds-hairline);
+}
+#subModal .result-item .r-title {
+  font-size: 15px; font-weight: 600; color: var(--m-text);
+  white-space: normal; line-height: 1.4;
+}
+#subModal .result-item .r-meta { font-size: 12px; color: var(--m-text-2); }
+#subModal .placeholder, #boardModal .placeholder {
+  background: var(--ds-card); border-radius: 10px;
+  padding: 24px 14px; text-align: center; color: var(--m-text-2); font-size: 13.5px;
+}
+
+/* ---- 22.9 翻页面板：2×2 按钮 iOS 化 ---- */
+#mBoardPageSheet .mSheet-bp { padding: 4px 12px 16px; }
+#mBoardPageSheet .m-bp-btn,
+#mBoardPageSheet #mBpInput {
+  height: 46px; border: 0; border-radius: 10px;
+  background: var(--ds-btn-fill); color: var(--m-act, var(--m-blue));
+  font-size: 15px; font-weight: 500;
+}
+#mBoardPageSheet #mBpInput { color: var(--m-text); }
+#mBoardPageSheet .m-bp-go {
+  background: var(--m-act, var(--m-blue)); color: #fff; font-weight: 600;
+}
+
+/* ---- 22.10 图片查看器：iOS 毛玻璃工具栏 ---- */
+#lightbox .lb-tools {
+  left: 50%; right: auto; bottom: calc(20px + env(safe-area-inset-bottom,0px));
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px;
+  padding: 8px 14px; border: 0; border-radius: 999px;
+  background: rgba(28,28,30,.72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  color: #fff; font-size: 12.5px;
+}
+#lightbox .lb-reset {
+  border: 0; background: transparent; border-radius: 0;
+  color: #fff; font-size: 13px; font-weight: 600; padding: 0;
+}
+#lightbox .lb-nav {
+  background: rgba(28,28,30,.6);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  border: 0; border-radius: 50%;
+}
+
+/* ============================================================
+ * 23 · 热评块与楼层卡片同语汇（黄系）
+ * ============================================================
+ * 用户反馈（12-05）：NGA黄 / NGA黄·全局 下帖子页热评块通栏贴边、
+ * 直角生硬，和上面已是白卡圆角的楼层不搭。微信皮肤本来就有
+ * 自己的卡片规则（mobile.css 2093），只有黄系缺。
+ * 这里让热评块复用楼层卡片（第 3 节 body.m-thread .post）的
+ * 同一套语汇：12px 边距 + 16px 圆角 + 白卡 + 0.5px 发丝环。
+ * 头部条（🔥 热评 …）底色靠 .hot-wrap 自身 overflow:hidden
+ * 裁进圆角；条目分隔线沿用 --m-line 不变。 */
+body.m-thread.theme-yellow .hot-wrap,
+body.m-thread.theme-yellowfull .hot-wrap {
+  margin: 10px 12px 12px !important;
+  border: 0 !important;
+  border-radius: var(--ds-r-lg) !important;
+  background: var(--ds-card) !important;
+  box-shadow: 0 0 0 .5px var(--ds-ring, transparent), var(--ds-sh-1) !important;
+}
+
+/* ============================================================
+ * 黄皮肤：把残留的「NGA 蓝」整条链路接到金棕主色（用户 2026-12-05 反馈：
+ * 皮肤叫「NGA 黄」，但列表选中项标题、链接、@、按钮底、图标还是灰蓝 #38647f，
+ * 和主色 #a9741c 对冲）。
+ * --nga-blue 全站 108 处、--nga-blue-light 18 处，改这两个变量一次覆盖：
+ *   列表选中项（.thread-item.active 的底色与标题色）、正文链接 .nga-link、
+ *   引用头里的名字、@提及、各种强调边框与图标。
+ * 微信 / WPS 皮肤不受影响（选择器带 theme-yellow*）。
+ * ============================================================ */
+body.theme-yellow,
+body.theme-yellowfull {
+  --nga-blue: #a9741c;        /* 原 #38647f 灰蓝 → 与 --m-blue / --m-act 同色 */
+  --nga-blue-light: #fbf3e0;  /* 原 #f7efdb / #f3e8c8 → 与 --m-act-bg 同色 */
+}
+
+/* 滚动条：原来是硬编码灰蓝 #ccd4db，黄皮下一眼就是「一条蓝」，换成暖发丝色 */
+body.theme-yellow ::-webkit-scrollbar-thumb,
+body.theme-yellowfull ::-webkit-scrollbar-thumb {
+  background: #d9cfb8;
+  border-radius: 4px;
+}
+
+/* ============================================================
+ * 消息面板（用户 2026-12-05）：① 三个分栏文字要真正居中；
+ * ② 「全部已读 / 刷新」改成 iOS 风格的填充按钮。
+ * 居中问题的根因：.msg-tab 是 inline-flex 但没写 justify-content（默认 flex-start），
+ * 文字就贴左边；再加上 mobile.css 给的 padding 9px/8px 上下不等，还会偏上一点。
+ * ============================================================ */
+#msgModal .msg-tab {
+  position: relative;
+  justify-content: center;      /* 文字居中 */
+  align-items: center;
+  gap: 0;
+  padding: 0 6px;               /* 抹掉 9px/8px 的上下不等内边距 */
+  text-align: center;
+}
+/* 未读徽标改成绝对定位：不再挤占 label 的空间，label 始终居中 */
+#msgModal .msg-badge {
+  position: absolute;
+  top: 2px; right: 5px;
+  min-width: 15px; height: 15px;
+  padding: 0 4px;
+  font-size: 10px; line-height: 15px;
+}
+
+/* 「全部已读 / 刷新」：iOS 填充按钮（accent 12% 底 + 圆角 + 按压态），
+   原来是无边框纯文字，看着不像能点的东西。 */
+#msgModal .msg-tabs .tool-btn.msg-act {
+  position: absolute;
+  top: calc(100% + 7px);
+  transform: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 30px; min-height: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--m-act, #a9741c) 12%, transparent);
+  color: var(--m-act, #a9741c);
+  font-size: 13px; font-weight: 600;
+  box-shadow: none;
+  transition: background .12s ease, transform .12s ease;
+}
+#msgModal #msgReadAllBtn { right: 78px; }
+#msgModal #msgRefreshBtn { right: 12px; }
+#msgModal .msg-tabs .tool-btn.msg-act:active {
+  background: color-mix(in srgb, var(--m-act, #a9741c) 22%, transparent);
+  transform: scale(.96);
+}
+#msgModal .msg-tabs { margin-bottom: 46px; }
+
+/* ============================================================
+ * 用户资料页（用户 2026-12-05）：① 签名把 [img] 里的 URL 当文字露出来像乱码；
+ * ② UID / IP 属地 / ＋标签 三个胶囊高度和基线都不一致，看着不齐。
+ * ============================================================ */
+/* 签名：两行截断、居中、不再单行 nowrap 溢出到屏幕外 */
+#profileMask .prof-sign {
+  width: 100%; max-width: 100%;
+  margin-top: 4px;
+  font-size: 12.5px; line-height: 1.55; color: var(--m-text-2);
+  text-align: center;
+  white-space: normal; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#profileMask .prof-sign .ps-ph {
+  display: inline-block; padding: 0 6px; border-radius: 5px;
+  background: var(--ds-btn-fill); color: var(--m-text-2); font-size: 11.5px;
+}
+#profileMask .prof-sign .nga-quote { display: inline; padding: 0; border: 0; background: none; }
+
+/* 元信息行：UID / IP 属地 / ＋标签 统一成同一高度的胶囊，基线一致 */
+#profileMask .prof-meta-row {
+  display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; gap: 6px 6px;
+  margin-top: 2px;
+}
+#profileMask .prof-meta-row > .prof-uid,
+#profileMask .prof-meta-row .pl-chip,
+#profileMask .prof-meta-row .prof-tag-mini {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; min-height: 24px;
+  padding: 0 10px;
+  border: 0; border-radius: 999px;
+  background: var(--ds-btn-fill);
+  color: var(--m-text-2);
+  font-size: 11.5px; line-height: 1; font-weight: 400;
+  white-space: nowrap;
+}
+#profileMask .prof-meta-row .prof-tag-mini { color: var(--m-act, var(--m-blue)); }
+#profileMask .prof-meta-row .pl-chip b { font-weight: 600; }
+
+/* 「＋标签」按钮：原来的文本是全角「＋」+ 空格 + 「标签」，全角字符自带空白，
+   视觉重心偏左，无论怎么 justify-content 都看着不居中。
+   现把「＋」改成伪元素，跟文字一起由 flex 居中，间距固定 4px。 */
+#profileMask .prof-meta-row .prof-tag-mini {
+  gap: 0;
+  justify-content: center;
+  text-align: center;
+}
+#profileMask .prof-meta-row .prof-tag-mini::before {
+  content: '＋';
+  font-size: 12px;
+  line-height: 1;
+  margin-right: 4px;
+  transform: translateY(-0.5px);
+}
+
+/* ============================================================
+ * 「发私信」按钮与下方那行胶囊（UID / IP 属地 / ＋标签）的中心线对齐。
+ * 原来那行是 display:flex + justify-content:center 直接在整行里排，
+ * 只要某个子项（.prof-loc 内部还有 gap）宽度算出来带零头，整组就会偏一点，
+ * 看着和上面的按钮对不齐。改成「整组 width:max-content + margin:0 auto」：
+ * 组宽等于内容宽，左右自动均分剩余空间，中心线必然落在外层容器中线上。
+ * ============================================================ */
+#profileMask .prof-id { padding: 0; }
+#profileMask .prof-meta-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 100%;
+  margin: 2px auto 0;
+  padding: 0;
+}
+#profileMask .prof-meta-row > * { flex: 0 0 auto; margin: 0; }
+#profileMask .prof-meta-row .prof-loc {
+  display: inline-flex; flex-wrap: nowrap; align-items: center;
+  gap: 4px; margin: 0;
+}
+
+/* ============================================================
+ * 皮肤：微信·气泡（theme-chat）
+ * 参照用户给的微信聊天截图：灰底 #EDEDED、头像圆角方块靠左、
+ * 名字小灰字在上、正文是白色气泡（圆角 6、无尾巴）、引用的内容压成灰条、
+ * 赞/踩/引用/回复 缩成气泡下方的小灰字。
+ * 只覆盖帖子阅读页（m-thread）的楼层结构，其他页面沿用微信系灰白配色。
+ * ============================================================ */
+body.theme-chat {
+  --bg: #ededed;
+  --panel: #ffffff;
+  --line: #e3e3e3;
+  --divider: #c9c9c9;
+  --text: #191919;
+  --text-2: #7a7a7a;
+  --text-3: #a3a3a3;
+  --quote-bg: #d9d9d9;
+  --quote-line: #c9c9c9;
+  --hover: #f2f2f2;
+  --nga-blue: #576b95;          /* 微信里的链接蓝 */
+  --nga-blue-light: #eef1f6;
+  --nga-accent: #07c160;        /* 微信绿 */
+  --m-act: #07c160;
+  --m-act-bg: #e8f8ee;
+  --m-act-line: #b7e5c8;
+  --m-blue: #576b95;
+  --m-blue-light: #eef1f6;
+  --ds-card: #ffffff;
+  --ds-ring: rgba(0,0,0,.04);
+  --ds-hairline: rgba(0,0,0,.07);
+}
+
+/* 楼层容器：去掉卡片，改成聊天行 */
+body.theme-chat.m-thread .post {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 7px 12px 8px !important;
+  box-shadow: none !important;
+}
+/* 头像与昵称顶端对齐：网格两列同一起点，头像再下移 2px 贴合文字视觉顶 */
+body.theme-chat.m-thread .post .p-side { position: static; grid-column: 1; margin: 2px 0 0; }
+body.theme-chat.m-thread .post .p-main { grid-column: 2; min-width: 0; }
+body.theme-chat.m-thread .post .p-side .avatar {
+  width: 40px; height: 40px; border-radius: 5px; font-size: 15px;
+}
+body.theme-chat.m-thread .post .p-side .avatar img { border-radius: 5px; }
+
+/* 名字那行：小灰字，右侧楼层/时间更浅 */
+body.theme-chat.m-thread .p-head {
+  margin: 0 0 2px !important;
+  align-items: flex-start !important;
+  margin-bottom: 2px !important;
+  min-height: 0 !important;
+  align-items: center;
+  gap: 8px;
+}
+body.theme-chat.m-thread .p-name {
+  font-size: 12.5px !important; font-weight: 400 !important;
+  color: #999 !important; line-height: 1.35;
+}
+body.theme-chat.m-thread .p-head-right { font-size: 11.5px; color: #b6b6b6; gap: 6px; }
+body.theme-chat.m-thread .p-floor { font-size: 11.5px; color: #b6b6b6; }
+body.theme-chat.m-thread .p-floor em { color: #07c160; font-style: normal; }
+body.theme-chat.m-thread .p-time { font-size: 11.5px; color: #b6b6b6; }
+
+/* 正文：白色气泡 */
+body.theme-chat.m-thread .p-body {
+  position: relative;
+  margin: 0 !important;
+  width: fit-content;
+  min-width: 56px;
+  max-width: 78%;
+  background: #fff;
+  border-radius: 6px;
+  padding: 9px 12px;
+  font-size: 15.5px !important;
+  line-height: 1.52 !important;
+  letter-spacing: 0 !important;
+  color: #191919 !important;
+  word-break: break-word;
+}
+/* 气泡里的图片：回到内容宽度，不参与「帖内宽图外扩」 */
+body.theme-chat.m-thread .p-body img.nga-img,
+body.theme-chat.m-thread .p-body img.nga-img-wide {
+  width: auto !important;
+  max-width: 100% !important;
+  margin: 4px 0 !important;
+  border-radius: 4px;
+}
+/* 引用/回复：压成灰条（微信里被引用内容的样式） */
+/* 引用/回复：独立成一条灰消息，排在气泡下方（微信「另一种排法」） */
+body.theme-chat.m-thread .chat-quote { width: fit-content; max-width: 100%; margin: 6px 0 0 !important; }
+body.theme-chat.m-thread .chat-quote .nga-quote,
+body.theme-chat.m-thread .p-body .nga-quote {
+  display: block;
+  background: #d9d9d9 !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  padding: 7px 9px !important;
+  margin: 0 !important;
+  color: #6b6b6b !important;
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+  overflow: clip;
+}
+body.theme-chat.m-thread .p-body .nga-quote .q-who {
+  background: transparent !important;
+  border: 0; border-radius: 0;
+  margin: 0 0 3px !important; padding: 0 !important;
+  min-height: 0 !important;
+  font-size: 12.5px !important;
+  color: #7a7a7a !important;
+}
+body.theme-chat.m-thread .p-body .nga-quote .q-who b { color: #576b95 !important; font-weight: 400; }
+body.theme-chat.m-thread .p-body .q-jump { display: none; }
+body.theme-chat.m-thread .p-body .nga-link,
+body.theme-chat.m-thread .p-body a { color: #576b95; }
+
+/* 底部操作：缩成气泡下的小灰字 */
+body.theme-chat.m-thread .p-foot {
+  margin: 4px 0 0 !important;
+  margin-top: 4px !important;
+  gap: 12px;
+  font-size: 12px;
+  color: #b6b6b6;
+}
+body.theme-chat.m-thread .p-foot .p-act-btn,
+body.theme-chat.m-thread .p-foot .pv-btn { font-size: 12px; color: #9a9a9a; }
+body.theme-chat.m-thread .p-foot .p-act-btn { border: 0; background: none; padding: 0; height: auto; min-height: 0; }
+body.theme-chat.m-thread .p-foot .p-time { display: none; }
+
+/* 阅读页底色与顶部标题栏 */
+body.theme-chat.m-thread .content-scroll { background: #ededed; }
+body.theme-chat.m-thread .content-head { background: #ededed; border-bottom: 0; }
+
+/* 气泡左侧的小尖角（微信那条「凸起」） */
+body.theme-chat.m-thread .p-body::before {
+  content: '';
+  position: absolute; left: -5px; top: 12px;
+  width: 0; height: 0;
+  border: 5px solid transparent;
+  border-left: 0;
+  border-right-color: #fff;   /* 只朝左凸一个尖，右侧保持直边 */
+}
+
+/* 拆分后的多段气泡/图片块之间的间距 */
+body.theme-chat.m-thread .p-body + .p-body,
+body.theme-chat.m-thread .p-body + .chat-media,
+body.theme-chat.m-thread .chat-media + .p-body,
+body.theme-chat.m-thread .chat-media + .chat-media { margin-top: 6px !important; }
+
+/* 图片单独成块：贴着气泡左边起点，宽度尽量铺满右侧 */
+body.theme-chat.m-thread .chat-media {
+  margin: 0 !important;
+  max-width: 100%;
+  width: fit-content;
+}
+body.theme-chat.m-thread .chat-media img.nga-img,
+body.theme-chat.m-thread .chat-media img {
+  display: block;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+  border-radius: 6px;
+}
+/* 视频/附件在气泡外也要放大 */
+body.theme-chat.m-thread .chat-media video { width: 100% !important; border-radius: 6px; }
+
+/* ============================================================
+ * 微信气泡皮肤 · 引用块的细节（用户 2026-12-05）：
+ * ① 只显示被引用人名字，不要「回复」两字、不要「↩」图标、不要「跳到该楼层」；
+ * ② 引用里的图片缩成缩略图，点开才放大（放大走现有图片查看器）。
+ * ============================================================ */
+body.theme-chat.m-thread .chat-quote .q-who,
+body.theme-chat.m-thread .p-body .nga-quote .q-who {
+  font-size: 0 !important;          /* 「回复」这两个字是文本节点，用 0 号字藏掉 */
+  min-height: 0 !important;
+  gap: 0;
+  margin: 0 0 3px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+body.theme-chat.m-thread .chat-quote .q-who::before,
+body.theme-chat.m-thread .p-body .nga-quote .q-who::before { content: none !important; }
+body.theme-chat.m-thread .chat-quote .q-who b,
+body.theme-chat.m-thread .p-body .nga-quote .q-who b {
+  font-size: 12.5px !important;     /* 名字单独给回字号 */
+  font-weight: 400 !important;
+  color: #576b95 !important;
+}
+body.theme-chat.m-thread .chat-quote .q-who::after {
+  content: '：';
+  font-size: 12.5px;
+  color: #7a7a7a;
+}
+body.theme-chat.m-thread .chat-quote .q-jump { display: none !important; }
+
+/* 引用里的图片：缩略图 */
+body.theme-chat.m-thread .chat-quote img.nga-img,
+body.theme-chat.m-thread .p-body .nga-quote img.nga-img {
+  display: inline-block;
+  width: auto !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  height: auto !important;
+  object-fit: cover;
+  border-radius: 4px;
+  margin: 2px 3px 0 0 !important;
+  vertical-align: middle;
+  background: #cfcfcf;
+}
+
+/* 引用里的图片：缩略图 —— 黄皮肤同样生效（用户 2026-12-06：把微信皮肤的
+ * 引用图片缩小方式直接搬到 NGA 黄 / NGA 黄·全局；点击小图开大图走全局查看器） */
+body.theme-yellow.m-thread .p-body .nga-quote img.nga-img,
+body.theme-yellowfull.m-thread .p-body .nga-quote img.nga-img {
+  display: inline-block;
+  width: auto !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  height: auto !important;
+  object-fit: cover;
+  border-radius: 4px;
+  margin: 2px 3px 0 0 !important;
+  vertical-align: middle;
+  background: #cfcfcf;
+}
+
+/* 引用块过长：收到固定高度，底部渐隐 + 省略标识（用户 2026-12-05） */
+body.theme-chat.m-thread .chat-quote .nga-quote {
+  position: relative;
+  max-height: 108px;
+  overflow: hidden;
+}
+body.theme-chat.m-thread .chat-quote .nga-quote.is-clamped::before {
+  content: '';
+  position: absolute; left: 0; right: 0; bottom: 0; height: 22px;
+  background: linear-gradient(to bottom, rgba(217,217,217,0), #d9d9d9 70%);
+  pointer-events: none;
+}
+body.theme-chat.m-thread .chat-quote .nga-quote.is-clamped::after {
+  content: '…';
+  position: absolute; right: 8px; bottom: 1px;
+  font-size: 13px; line-height: 1;
+  color: #6b6b6b;
+}
+
+/* ============================================================
+ * 引用块「更多 ›」按钮 + 全文弹层（用户 2026-12-05）
+ * 内容被截断时，右下角出现可点击的「更多 ›」：点它跳到被引用楼层；
+ * 点被引用的正文本身则弹出全文，不受气泡高度限制。
+ * ============================================================ */
+body.theme-chat.m-thread .chat-quote { position: relative; }
+body.theme-chat.m-thread .q-more {
+  position: absolute; right: 6px; bottom: 4px;
+  display: inline-flex; align-items: center;
+  height: 22px; padding: 0 8px;
+  border: 0; border-radius: 11px;
+  /* 底色比引用块的 #d9d9d9 再浅一档：既融入灰条，又不会比它更深 */
+  background: #e6e6e6;
+  color: #6b6b6b;
+  font-size: 11.5px; font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body.theme-chat.m-thread .q-more:active { background: #dedede; }
+/* 遮住渐隐遮罩里被按钮压住的那截 */
+body.theme-chat.m-thread .chat-quote .nga-quote.is-clamped::after { content: none; }
+
+/* 全文弹层 */
+.qf-mask {
+  position: fixed; inset: 0; z-index: 1500;
+  background: rgba(0,0,0,.42);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+}
+.qf-mask.hidden { display: none !important; }
+.qf-card {
+  width: min(520px, 100%);
+  max-height: 74vh;
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0,0,0,.28);
+  overflow: hidden;
+}
+.qf-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-bottom: 1px solid #ececec;
+  font-size: 14px; font-weight: 600; color: #191919;
+}
+.qf-close {
+  width: 28px; height: 28px; border: 0; border-radius: 50%;
+  background: #f2f2f2; color: #666; font-size: 16px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.qf-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; }
+.qf-body .nga-quote {
+  max-height: none !important; overflow: visible !important;
+  background: #f5f5f5 !important; color: #4a4a4a !important;
+  border-radius: 6px; padding: 10px 12px !important; margin: 0 !important;
+  font-size: 14.5px !important; line-height: 1.55 !important;
+}
+.qf-body .nga-quote img.nga-img {
+  max-width: 100% !important; max-height: none !important; border-radius: 6px; margin: 6px 0 !important;
+}
+.qf-body .q-who { font-size: 13px !important; margin-bottom: 6px !important; }
+.qf-body .q-who b { font-size: 13px !important; color: #576b95 !important; }
+.qf-body .q-jump { display: none !important; }
+
+/* ============================================================
+ * 引用全文弹层重做（用户 2026-12-05）：原来是一个居中的白卡片 + 灰底灰字，
+ * 又挤又糊。改成 iOS 底部 sheet：浅灰面板、顶部小抓手、白底内容卡、深色正文。
+ * ============================================================ */
+.qf-mask {
+  background: rgba(0, 0, 0, .28);
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.qf-card {
+  width: 100%;
+  max-width: none;
+  max-height: 82vh;
+  background: #fafafb;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, .18);
+}
+/* 顶部抓手条 */
+.qf-card::before {
+  content: '';
+  display: block;
+  width: 36px; height: 4px; margin: 8px auto 0;
+  border-radius: 2px;
+  background: rgba(60, 60, 67, .22);
+}
+.qf-head {
+  padding: 10px 16px 6px;
+  border-bottom: 0;
+}
+.qf-head span { font-size: 13px; font-weight: 500; color: #8a8a8e; }
+.qf-close {
+  width: 28px; height: 28px;
+  background: rgba(120, 120, 128, .14);
+  color: #6b6b70; font-size: 15px;
+}
+.qf-body {
+  padding: 6px 16px calc(26px + env(safe-area-inset-bottom, 0px));
+}
+/* 内容卡：白底深字，比灰底灰字清楚得多 */
+.qf-body .nga-quote {
+  max-height: none !important;
+  overflow: visible !important;
+  background: #ffffff !important;
+  color: #1c1c1e !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  line-height: 1.62 !important;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .05);
+}
+.qf-body .q-who {
+  font-size: 13px !important;
+  color: #8a8a8e !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+.qf-body .q-who b { color: #576b95 !important; font-size: 13px !important; }
+.qf-body .q-jump { display: none !important; }
+.qf-body img.nga-img {
+  max-width: 100% !important;
+  max-height: none !important;
+  border-radius: 8px;
+  margin: 8px 0 !important;
+}
+
+/* 弹层里的引用块：必须压过 .chat-quote .nga-quote 的 !important 高度限制，
+   否则「点了看全文」里仍然是截断的灰块。用 ID 选择器拿最高权重。 */
+#quoteFullMask .qf-body .nga-quote,
+#quoteFullMask .qf-body .chat-quote .nga-quote {
+  max-height: none !important;
+  height: auto !important;
+  overflow: visible !important;
+  /* 纯白、无描边、无阴影：弹层面板本身已经是浅灰，引用块再压一层灰就显脏 */
+  background: #ffffff !important;
+  color: #1c1c1e !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  line-height: 1.62 !important;
+  box-shadow: none !important;
+}
+#quoteFullMask .qf-body .nga-quote.is-clamped::before,
+#quoteFullMask .qf-body .nga-quote.is-clamped::after { content: none !important; }
+#quoteFullMask .qf-body img.nga-img { max-height: none !important; max-width: 100% !important; }
+/* 弹层内部允许纵向滚动，卡片给足高度 */
+#quoteFullMask .qf-card { max-height: 88vh; }
+#quoteFullMask .qf-body { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+/* ============================================================
+ * 弹层排版修复（用户第 N 次反馈）：两个毛病
+ * ① 顶部第一行被切一半 —— 帖内 .q-who 带着 margin: -9px -13px 的负边距，
+ *    克隆到弹层里照样往外顶，被 .qf-card 的 overflow: hidden 裁掉；
+ * ② 行距忽大忽小、看着像“字体变了” —— .qf-body 没有锁死字号/行高，
+ *    克隆体继承了帖子里的各种 font-size / line-height。
+ * 这里用 ID 前缀把所有值钉死，并且把 flex 滚动链补全（min-height: 0）。
+ * ============================================================ */
+#quoteFullMask .qf-card {
+  display: flex; flex-direction: column;
+  max-height: 88vh; overflow: hidden;
+}
+#quoteFullMask .qf-head { flex: none; }
+#quoteFullMask .qf-body {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 10px 16px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+  font-size: 15px !important;
+  line-height: 1.62 !important;
+}
+#quoteFullMask .qf-body .nga-quote {
+  font-size: 15px !important;
+  line-height: 1.62 !important;
+  padding: 14px 16px !important;
+}
+#quoteFullMask .qf-body .nga-quote * {
+  font-size: inherit !important;
+  line-height: inherit !important;
+}
+/* 负边距一律归零，避免顶部/左右被裁 */
+#quoteFullMask .qf-body .q-who {
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  min-height: 0 !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+#quoteFullMask .qf-body .q-who b { font-size: 13px !important; line-height: 1.4 !important; }
+#quoteFullMask .qf-body .nga-quote img.nga-img {
+  max-width: 100% !important; max-height: none !important;
+  margin: 8px 0 !important; border-radius: 8px;
+}
+
+/* 平台截断提示：NGA 接口对引用内容有长度上限（实测 ~400 字），
+   超出部分客户端拿不到，明确标出来，避免以为是自己没显示全 */
+body.theme-chat.m-thread .q-cut,
+#quoteFullMask .q-cut {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px !important;
+  line-height: 1.5 !important;
+  color: #8a8a8a !important;
+}
+
+/* 弹层里显示「被引用楼层」的完整正文（不是被截断的引用片段） */
+#quoteFullMask .qf-post {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.62;
+  color: #1c1c1e;
+  word-break: break-word;
+}
+#quoteFullMask .qf-post img.nga-img {
+  max-width: 100% !important; max-height: none !important;
+  border-radius: 8px; margin: 8px 0 !important; display: block;
+}
+#quoteFullMask .qf-post .nga-quote {
+  background: #f2f2f2 !important; color: #4a4a4a !important;
+  border-radius: 8px !important; padding: 10px 12px !important;
+  margin: 8px 0 !important;
+}
+#quoteFullMask .qf-post .q-who { margin: 0 0 6px !important; padding: 0 !important; border: 0 !important; }
+
+/* 弹层里「该楼只有引用、没有自己的话」时的占位 */
+#quoteFullMask .qf-empty { color: #8a8a8e; font-size: 13.5px; }
+
+/* ============================================================
+ * 皮肤：微信·气泡·全局（theme-chatfull）
+ * body 同时挂着 theme-chat（气泡皮肤的全部规则）与本类，
+ * 这里只补「帖子阅读页以外」的页面：底色、主页列表、帖子列表、设置分组。
+ * 视觉参照微信和 iOS 分组列表：白底行、灰底分组、左缩进发丝线。
+ * ============================================================ */
+body.theme-chatfull { background: #ededed; }
+body.theme-chatfull .m-page,
+body.theme-chatfull #mHome,
+body.theme-chatfull #mSearch { background: #ffffff; }
+
+/* ---------- 主页：宫格 → 通讯录列表 ---------- */
+body.theme-chatfull .mh-head { background: #fff; border-bottom: 0; }
+body.theme-chatfull .mh-title { font-size: 16px; font-weight: 600; color: #191919; }
+body.theme-chatfull .mh-favwrap { padding: 0; }
+body.theme-chatfull .mh-sortrow { padding: 4px 12px 6px; }
+body.theme-chatfull .mh-sort { background: #f2f2f2; color: #333; border: 0; border-radius: 8px; }
+body.theme-chatfull .mh-grid { display: block; padding: 0; gap: 0; }
+body.theme-chatfull .mh-card {
+  display: flex; flex-direction: row; align-items: center; gap: 12px;
+  width: 100%; min-height: calc(var(--m-icon-size, 42px) + 18px); padding: 9px 16px;
+  border-radius: 0; background: #fff !important; box-shadow: none !important;
+  position: relative; text-align: left;
+}
+body.theme-chatfull .mh-card:active { background: #f2f2f2 !important; }
+body.theme-chatfull .mh-card .mh-ico { width: var(--m-icon-size, 42px); height: var(--m-icon-size, 42px); flex: none; }
+body.theme-chatfull .mh-card .mh-ico.fail { font-size: 15px; }
+body.theme-chatfull .mh-card img { width: var(--m-icon-size, 42px); height: var(--m-icon-size, 42px); border-radius: 50%; image-rendering: auto; }
+body.theme-chatfull .mh-card span {
+  flex: 1; min-width: 0; font-size: 15px; color: #191919; text-align: left;
+  -webkit-line-clamp: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 右侧箭头 */
+body.theme-chatfull .mh-card::after {
+  content: '›'; flex: none;
+  font-size: 16px; line-height: 1; color: #c7c7cc;
+}
+/* 左缩进发丝线 */
+body.theme-chatfull .mh-card::before {
+  content: ''; position: absolute; left: calc(16px + var(--m-icon-size, 42px) + 12px); right: 0; bottom: 0; height: .5px;
+  background: #e6e6e6;
+}
+body.theme-chatfull .mh-card.mh-add .mh-plus { width: var(--m-icon-size, 42px); height: var(--m-icon-size, 42px); font-size: 18px; border: 0; background: #f2f2f2; }
+body.theme-chatfull .mh-tip { color: #8a8a8e; }
+
+/* ---------- 帖子列表：卡片 → 微信聊天列表 ---------- */
+body.theme-chatfull .thread-item {
+  background: #fff !important;
+  border-bottom: 0 !important;
+  padding: 11px 16px !important;
+  position: relative;
+}
+body.theme-chatfull .thread-item::after {
+  content: ''; position: absolute; left: 16px; right: 0; bottom: 0; height: .5px;
+  background: #e6e6e6;
+}
+body.theme-chatfull .thread-item.active { background: #f2f2f2 !important; }
+body.theme-chatfull .thread-item .t-title { font-size: calc(var(--content-fs, 17px) * .88) !important; color: #191919; }
+body.theme-chatfull .thread-item.active .t-title,
+body.theme-chatfull .thread-item:hover .t-title { color: #191919; }
+body.theme-chatfull .thread-item .t-meta { font-size: calc(var(--content-fs, 17px) * .70); color: #8a8a8e; margin-top: 4px; }
+
+/* ---------- 设置：米黄卡片 → iOS 分组列表 ---------- */
+body.theme-chatfull #settingsModal .modal,
+body.theme-chatfull #settingsModal .settings-body { background: #ededed !important; }
+body.theme-chatfull #settingsModal .set-label {
+  color: #8a8a8e !important; font-size: 12px !important; padding: 14px 16px 6px !important;
+}
+body.theme-chatfull #settingsModal .set-section {
+  background: #fff !important; border: 0 !important; border-radius: 0 !important;
+  margin: 0 !important; padding: 0 !important;
+}
+body.theme-chatfull #settingsModal .theme-opt,
+body.theme-chatfull #settingsModal .check-opt {
+  display: flex; align-items: center; min-height: 46px; padding: 0 16px;
+  font-size: 15px; color: #191919; border-radius: 0;
+  border-bottom: .5px solid #e6e6e6;
+}
+body.theme-chatfull #settingsModal .theme-opt:last-child,
+body.theme-chatfull #settingsModal .check-opt:last-child { border-bottom: 0; }
+body.theme-chatfull #settingsModal .theme-swatch { width: 24px; height: 24px; border-radius: 7px; }
+
+/* ---------- 微信·气泡·全局：补齐黄色系令牌（顶栏/tab/热评/转发图） ---------- */
+body.theme-chat,
+body.theme-chatfull {
+  --tabstrip: #ededed;
+  --tab-inactive-bg: transparent;
+  --tab-inactive-fg: #8a8a8e;
+  --tab-hover-bg: #f2f2f2;
+  --tab-active-bg: #ffffff;
+  --tab-active-line: #07c160;
+  --title-fg: #191919;
+  --ds-bar-bg: rgba(255, 255, 255, .92);
+  --ds-ctl-fill: rgba(120, 120, 128, .12);
+  --ds-sh-1: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 14px rgba(0, 0, 0, .04);
+  --ds-sh-2: 0 1px 2px rgba(0, 0, 0, .05), 0 8px 24px rgba(0, 0, 0, .06);
+  --hot-badge: #e8a33d;
+  --hot-head-bg: linear-gradient(90deg, #fff7ea, #fffdf8);
+  --hot-head-line: #f2e6d2;
+  --hot-sub: #8a8a8e;
+  --fwd-page: #ededed;
+  --fwd-card: #ffffff;
+  --fwd-hero: #07c160;
+  --fwd-hero-fg: #ffffff;
+  --fwd-sec-bg: #eef7f1;
+  --fwd-sec-line: #d8ebe1;
+  --fwd-like-bg: #fdeeea;
+  --fwd-like-fg: #b34a20;
+  --nga-dark: #07c160;
+}
+
+/* ---------- 通用容器：弹窗/抽屉/列表页统一成灰底 + 白卡 + 发丝线 ---------- */
+body.theme-chatfull .modal,
+body.theme-chatfull .modal-list,
+body.theme-chatfull .settings-body,
+body.theme-chatfull #profileMask .profile-panel { background: #ededed !important; }
+body.theme-chatfull .modal-head,
+body.theme-chatfull #profileMask .prof-hero,
+body.theme-chatfull #profileMask #profTags { background: #ffffff !important; }
+body.theme-chatfull .modal-list > *,
+body.theme-chatfull #profileMask .pi-card,
+body.theme-chatfull #profileMask .pn-card {
+  background: #ffffff !important;
+  border-radius: 0 !important;
+  box-shadow: 0 0 0 .5px #e6e6e6 !important;
+}
+body.theme-chatfull .modal-tools .tool-btn,
+body.theme-chatfull .msg-tabs .tool-btn.msg-act {
+  border-radius: 8px;
+}
+
+/* ---------- 微信·气泡·全局：把剩下所有黄/金硬编码收干净 ---------- */
+body.theme-chat,
+body.theme-chatfull {
+  --m-act-rgb: 7, 193, 96;      /* 金色阴影/描边 → 微信绿 */
+  --m-act-bg-2: #d9f2e3;
+  --m-gold: #b9b9be;            /* 装饰金 → 中性灰 */
+}
+
+/* 热评相关（原来整套是琥珀色） */
+body.theme-chat .hot-sep,
+body.theme-chatfull .hot-sep { color: #8a8a8e !important; }
+body.theme-chat .hot-like,
+body.theme-chatfull .hot-like {
+  background: #f2f2f2 !important;
+  color: #8a8a8e !important;
+  border-color: #e6e6e6 !important;
+}
+body.theme-chat .hot-like .hot-like-num,
+body.theme-chatfull .hot-like .hot-like-num { color: #576b95 !important; }
+
+/* 通知分类标签 / 系统通知卡（原来是金棕） */
+body.theme-chat .noti-kind.k-quote,
+body.theme-chatfull .noti-kind.k-quote {
+  color: #576b95 !important;
+  border-color: rgba(87, 107, 149, .35) !important;
+  background: rgba(87, 107, 149, .10) !important;
+}
+body.theme-chat .noti-card.k-sys,
+body.theme-chatfull .noti-card.k-sys { border-left-color: #b9b9be !important; }
+
+/* 收藏星标（原金色 #f5b301） */
+body.theme-chat .mb-fav.on,
+body.theme-chatfull .mb-fav.on { color: #07c160 !important; }
+
+/* 分析/警告提示块（原米黄底 + 金边 + 棕字） */
+body.theme-chat .an-warn,
+body.theme-chatfull .an-warn {
+  background: #fff7e8 !important;
+  border-color: #f2e0c0 !important;
+  color: #8a6a2a !important;
+}
+
+/* 浮动提示（原暖米色 + 金边 + 深棕字） */
+body.theme-chat #mToast,
+body.theme-chatfull #mToast,
+body.theme-chat .m-toast,
+body.theme-chatfull .m-toast {
+  background: rgba(255, 255, 255, .96) !important;
+  border-color: rgba(0, 0, 0, .08) !important;
+  color: #191919 !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .08) !important;
+}
+
+/* PC 顶栏遗留（手机上一般隐藏，兜底） */
+body.theme-chat .tb-logo, body.theme-chatfull .tb-logo { color: #191919 !important; background: rgba(0,0,0,.05) !important; }
+body.theme-chat .tb-btn, body.theme-chatfull .tb-btn { color: #191919 !important; background: rgba(0,0,0,.04) !important; }
+body.theme-chat .tb-btn:hover, body.theme-chatfull .tb-btn:hover { background: rgba(0,0,0,.08) !important; }
+body.theme-chat .tb-user, body.theme-chatfull .tb-user { color: #191919 !important; background: rgba(0,0,0,.05) !important; }
+body.theme-chat .tb-search-input, body.theme-chatfull .tb-search-input { background: #f2f2f2 !important; border-color: #e0e0e0 !important; }
+body.theme-chat .tab.active, body.theme-chatfull .tab.active { color: #07c160 !important; }
+body.theme-chat .avatar, body.theme-chatfull .avatar { color: #8a8a8e !important; }
+
+/* ---------- 微信·气泡·全局：热评块配色 + 无头像首字块 ---------- */
+body.theme-chat,
+body.theme-chatfull {
+  --hot-badge: #07c160;
+  --hot-head-bg: #f7f7f8;
+  --hot-head-line: #ececec;
+  --hot-sub: #8a8a8e;
+}
+body.theme-chat .hot-wrap,
+body.theme-chatfull .hot-wrap { background: #fff !important; box-shadow: none !important; }
+body.theme-chat .hot-head,
+body.theme-chatfull .hot-head { background: var(--hot-head-bg) !important; border-bottom-color: #ececec !important; }
+body.theme-chat .hot-badge,
+body.theme-chatfull .hot-badge { background: #07c160 !important; color: #fff !important; }
+/* 「赞 52」原来是粉红胶囊 */
+body.theme-chat .hot-like,
+body.theme-chatfull .hot-like {
+  color: #576b95 !important;
+  background: #f2f2f2 !important;
+  border-color: #e6e6e6 !important;
+}
+/* 「以下为全部回复」原来是金色字 + 金色渐变线 */
+body.theme-chat .hot-sep,
+body.theme-chatfull .hot-sep { color: #8a8a8e !important; }
+body.theme-chat .hot-sep::before,
+body.theme-chat .hot-sep::after,
+body.theme-chatfull .hot-sep::before,
+body.theme-chatfull .hot-sep::after {
+  background: #e6e6e6 !important;
+}
+body.theme-chat .hot-more,
+body.theme-chatfull .hot-more { color: #576b95 !important; border-color: #e6e6e6 !important; }
+/* 热评里的首字头像 */
+body.theme-chat .hot-item .avatar,
+body.theme-chatfull .hot-item .avatar { background: #576b95 !important; color: #fff !important; }
+
+/* 无头像的首字块：回到蓝色（原来跟主色走变成了绿的） */
+body.theme-chat.m-thread .post .p-side .avatar,
+body.theme-chatfull.m-thread .post .p-side .avatar {
+  background: #576b95 !important;
+  color: #fff !important;
+}
+
+/* ============================================================
+ * 热评块改成聊天气泡（用户 2026-12-05）
+ * DOM：.hot-item > (.hot-side 头像 / .hot-main > .hot-meta + .hot-body)
+ * 头像靠左绝对定位，名字行小灰字，正文白色气泡带左侧尖角，
+ * 「赞 N」移到名字行最右，整体背景用微信灰让气泡浮起来。
+ * ============================================================ */
+body.theme-chat .hot-wrap,
+body.theme-chatfull .hot-wrap {
+  background: #ededed !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  margin: 8px 0 0 !important;
+  border-radius: 0 !important;
+}
+body.theme-chat .hot-head,
+body.theme-chatfull .hot-head {
+  background: #ffffff !important;
+  border-bottom: .5px solid #e6e6e6 !important;
+  padding: 10px 16px !important;
+}
+body.theme-chat .hot-item,
+body.theme-chatfull .hot-item {
+  position: relative;
+  display: block;
+  padding: 10px 16px 10px 62px !important;
+  background: transparent !important;
+  border: 0 !important;
+  margin: 0 !important;
+}
+body.theme-chat .hot-item .hot-side,
+body.theme-chatfull .hot-item .hot-side {
+  position: absolute; left: 16px; top: 12px;
+  width: 38px; height: 38px;
+}
+body.theme-chat .hot-item .hot-av,
+body.theme-chatfull .hot-item .hot-av {
+  width: 38px; height: 38px; border-radius: 5px;
+  background: #576b95; color: #fff;
+}
+body.theme-chat .hot-item .hot-av img,
+body.theme-chatfull .hot-item .hot-av img { border-radius: 5px; }
+body.theme-chat .hot-item .hot-main,
+body.theme-chatfull .hot-item .hot-main { margin: 0 !important; }
+body.theme-chat .hot-item .hot-meta,
+body.theme-chatfull .hot-item .hot-meta {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: #b6b6b6;
+  margin: 0 0 4px !important;
+}
+body.theme-chat .hot-item .hot-name,
+body.theme-chatfull .hot-item .hot-name {
+  font-size: 12.5px !important; font-weight: 400 !important;
+  color: #999 !important;
+}
+body.theme-chat .hot-item .hot-like,
+body.theme-chatfull .hot-item .hot-like {
+  margin-left: auto !important;
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: #b6b6b6 !important;
+  font-weight: 400 !important;
+  font-size: 11.5px !important;
+}
+body.theme-chat .hot-item .hot-body,
+body.theme-chatfull .hot-item .hot-body {
+  position: relative;
+  display: block;
+  width: fit-content; max-width: 100%;
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 9px 12px !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  line-height: 1.52 !important;
+  color: #191919 !important;
+  word-break: break-word;
+}
+body.theme-chat .hot-item .hot-body::before,
+body.theme-chatfull .hot-item .hot-body::before {
+  content: '';
+  position: absolute; left: -5px; top: 12px;
+  width: 0; height: 0;
+  border: 5px solid transparent; border-left: 0;
+  border-right-color: #fff;
+}
+body.theme-chat .hot-item .hot-qtip,
+body.theme-chatfull .hot-item .hot-qtip { color: #b6b6b6 !important; }
+body.theme-chat .hot-item + .hot-item,
+body.theme-chatfull .hot-item + .hot-item { border-top: 0 !important; }
+
+/* 「以下为全部回复」：文字胶囊在 .hot-sep-t 上自带上色（橙底橙字），
+   之前只覆盖了 .hot-sep 父级，所以还是金棕色。 */
+body.theme-chat .hot-sep-t,
+body.theme-chatfull .hot-sep-t {
+  background: #f2f2f2 !important;
+  color: #8a8a8e !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  padding: 3px 12px !important;
+}
+body.theme-chat .hot-sep::before,
+body.theme-chat .hot-sep::after,
+body.theme-chatfull .hot-sep::before,
+body.theme-chatfull .hot-sep::after {
+  background: #e6e6e6 !important;
+  height: 1px !important;
+  border-radius: 0 !important;
+}
+
+/* 热评区整体收成一张「长胶囊」卡片（不再左右顶到屏幕边），
+   并把「以下为全部回复」做成白底胶囊，在浅灰卡上有足够辨识度。 */
+body.theme-chat .hot-wrap,
+body.theme-chatfull .hot-wrap {
+  margin: 10px 12px 12px !important;
+  border-radius: 14px !important;
+  background: #ececec !important;
+  overflow: hidden !important;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .04) !important;
+}
+body.theme-chat .hot-head,
+body.theme-chatfull .hot-head {
+  background: #ffffff !important;
+  border-bottom: .5px solid #e6e6e6 !important;
+}
+body.theme-chat .hot-more,
+body.theme-chatfull .hot-more { background: #fff !important; }
+
+/* 「以下为全部回复」：白底 + 深一档灰字 + 细描边，比纯灰清晰 */
+body.theme-chat .hot-sep-t,
+body.theme-chatfull .hot-sep-t {
+  background: #ffffff !important;
+  color: #6b6b70 !important;
+  font-weight: 500 !important;
+  letter-spacing: .2px !important;
+  padding: 4px 14px !important;
+  border-radius: 999px !important;
+  box-shadow: 0 0 0 .5px #dcdcdc;
+}
+body.theme-chat .hot-sep::before,
+body.theme-chat .hot-sep::after,
+body.theme-chatfull .hot-sep::before,
+body.theme-chatfull .hot-sep::after {
+  background: #dcdcdc !important;
+  height: 1px !important;
+}
+
+/* 热评卡和白气泡在 #EDEDED 页底上要能看出层次：
+   卡片提到纯白 + 一圈细阴影，气泡再用 0.5px 描边把边界勾出来。 */
+body.theme-chat .hot-wrap,
+body.theme-chatfull .hot-wrap {
+  background: #ffffff !important;
+  box-shadow: 0 0 0 .5px #e2e2e2, 0 2px 8px rgba(0, 0, 0, .05) !important;
+}
+body.theme-chat .hot-item .hot-body,
+body.theme-chatfull .hot-item .hot-body {
+  box-shadow: 0 0 0 .5px #ececec;
+}
+body.theme-chat .hot-item .hot-body::before,
+body.theme-chatfull .hot-item .hot-body::before {
+  filter: drop-shadow(-.5px 0 0 #ececec);
+}
+
+/* 「以下为全部回复」最终版（用户选定 B）：微信绿实心胶囊 + 白字 */
+body.theme-chat .hot-sep-t,
+body.theme-chatfull .hot-sep-t {
+  background: #07c160 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  letter-spacing: .2px !important;
+  padding: 5px 16px !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+body.theme-chat .hot-sep::before,
+body.theme-chat .hot-sep::after,
+body.theme-chatfull .hot-sep::before,
+body.theme-chatfull .hot-sep::after { background: #dcdcdc !important; height: 1px !important; }
+
+/* 热评卡最终配色（用户选定 A）：浅灰卡 + 白气泡 */
+body.theme-chat .hot-wrap,
+body.theme-chatfull .hot-wrap {
+  background: #f7f7f8 !important;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .04) !important;
+}
+body.theme-chat .hot-head,
+body.theme-chatfull .hot-head {
+  background: #f7f7f8 !important;
+  border-bottom: .5px solid #ececee !important;
+}
+/* 气泡已有明度差，描边可以很淡 */
+body.theme-chat .hot-item .hot-body,
+body.theme-chatfull .hot-item .hot-body {
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .03) !important;
+}
+
+/* ============================================================
+ * 微信式分组（用户选定 ③）：白底通栏 + 8px 灰间隔条，不用圆角白卡
+ * —— 主页在「全部板块」前插一条间隔条；设置页改回白底，分组之间用间隔条。
+ * ============================================================ */
+/* 主页：白底通栏 */
+body.theme-chatfull #mHome,
+body.theme-chatfull .mh-favwrap,
+body.theme-chatfull .mh-sortrow { background: #ffffff !important; }
+body.theme-chatfull .mh-sortrow { padding: 6px 12px 8px !important; }
+/* 「全部板块」之前插一条 8px 灰条，形成第二组 */
+body.theme-chatfull .mh-card.mh-add {
+  border-top: 8px solid #ededed !important;
+  margin-top: 0 !important;
+}
+/* 最后一行不要底部分隔线 */
+body.theme-chatfull .mh-card:last-child::before { display: none; }
+
+/* 设置页：白底通栏 + 分组间隔条 */
+body.theme-chatfull #settingsModal .modal,
+body.theme-chatfull #settingsModal .settings-body { background: #ffffff !important; }
+body.theme-chatfull #settingsModal .set-section {
+  background: #ffffff !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+body.theme-chatfull #settingsModal .set-section + .set-section,
+body.theme-chatfull #settingsModal .set-group-head + .set-section {
+  border-top: 8px solid #ededed !important;
+}
+body.theme-chatfull #settingsModal .set-label {
+  color: #8a8a8e !important;
+  font-size: 12px !important;
+  padding: 14px 16px 6px !important;
+  background: #ffffff !important;
+}
+body.theme-chatfull #settingsModal .theme-opt,
+body.theme-chatfull #settingsModal .check-opt {
+  min-height: 50px;
+  padding: 0 16px;
+  border-bottom: .5px solid #e6e6e6 !important;
+  background: #ffffff !important;
+}
+body.theme-chatfull #settingsModal .theme-opt:last-child,
+body.theme-chatfull #settingsModal .check-opt:last-child { border-bottom: 0 !important; }
+
+/* 主页右上角图标：微信是「纯黑细线图标、无底色圆」，不是蓝图标 + 淡蓝圆底 */
+body.theme-chatfull .mh-ic,
+body.theme-chat .mh-ic {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #191919 !important;
+  width: 38px !important;
+  height: 38px !important;
+}
+body.theme-chatfull .mh-ic svg,
+body.theme-chat .mh-ic svg { width: 21px !important; height: 21px !important; stroke-width: 1.9 !important; }
+body.theme-chatfull .mh-ic:active,
+body.theme-chat .mh-ic:active { background: rgba(0, 0, 0, .05) !important; }
+/* 顶栏其它圆形按钮同理（返回键等保持圆形，只去蓝底） */
+body.theme-chatfull #mBarBack,
+body.theme-chatfull #mBarRefresh,
+body.theme-chatfull .head-refresh {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #191919 !important;
+}
+
+/* 主页标题改成微信式：左对齐大字 */
+body.theme-chatfull .mh-title,
+body.theme-chat .mh-title {
+  text-align: left !important;
+  padding-left: 16px;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  color: #191919 !important;
+  letter-spacing: -.2px;
+}
+
+/* ---------- 帖子列表：微信聊天列表结构（头像 + 标题 + 时间右上） ---------- */
+/* 其它皮肤不显示首字头像，保持原来的两行结构 */
+.ti-ava { display: none; }
+
+body.theme-chatfull .thread-item {
+  display: grid !important;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: 12px 16px !important;
+  min-height: 68px;
+  position: relative;
+  background: #fff !important;
+}
+body.theme-chatfull .thread-item .ti-ava {
+  grid-column: 1; grid-row: 1 / span 2;
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 5px;
+  background: hsl(var(--ti-h, 40), 62%, 94%);
+  color: hsl(var(--ti-h, 40), 48%, 42%);
+  font-size: 17px; font-weight: 700; line-height: 1;
+}
+body.theme-chatfull .thread-item .t-title {
+  grid-column: 2; grid-row: 1;
+  min-width: 0;
+  padding-right: 46px;          /* 给右上角时间留位 */
+  font-size: calc(var(--content-fs, 17px) * .88) !important;
+  line-height: 1.35;
+  color: #191919 !important;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+body.theme-chatfull .thread-item .t-meta {
+  grid-column: 2; grid-row: 2;
+  margin-top: 4px !important;
+  font-size: calc(var(--content-fs, 17px) * .70) !important;
+  color: #8a8a8e !important;
+}
+body.theme-chatfull .thread-item .ti-time {
+  position: absolute; top: 13px; right: 16px;
+  font-size: calc(var(--content-fs, 17px) * .65) !important;
+  color: #b6b6b6 !important;
+  margin: 0 !important;
+}
+body.theme-chatfull .thread-item::after {
+  content: ''; position: absolute; left: 72px; right: 0; bottom: 0; height: .5px;
+  background: #e6e6e6;
+}
+
+/* 列表头像：有真头像时铺满 44×44，圆角与首字块一致 */
+body.theme-chatfull .thread-item .ti-ava.has-img {
+  background: #ececee;
+  padding: 0;
+  overflow: hidden;
+}
+body.theme-chatfull .thread-item .ti-ava.has-img img {
+  width: 100%; height: 100%; object-fit: cover; border-radius: 5px; display: block;
+}
+
+/* 帖子列表：不要头像（用户 2026-12-05 决定），回到「标题 + 时间右上 + 摘要」两行结构 */
+body.theme-chatfull .thread-item {
+  display: block !important;
+  padding: 12px 16px !important;
+  min-height: 0 !important;
+}
+body.theme-chatfull .thread-item .t-title {
+  grid-column: auto !important; grid-row: auto !important;
+  padding-right: 54px;
+  font-size: calc(var(--content-fs, 17px) * .88) !important;
+  line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.theme-chatfull .thread-item .t-meta {
+  grid-column: auto !important; grid-row: auto !important;
+  margin-top: 5px !important;
+}
+body.theme-chatfull .thread-item::after { left: 16px !important; }
+/* 头像补全逻辑彻底停用 */
+body.theme-chatfull .thread-item .ti-ava { display: none !important; }
+
+/* 帖子列表间隔风格（用户选定 ②）：微信密度 —— 行高 68、
+   内容与分隔线一起从 62px 起（左边留出头像位），线到屏幕右边缘。 */
+body.theme-chatfull .thread-item {
+  display: block !important;
+  min-height: 68px !important;
+  padding: 11px 16px 10px 62px !important;
+}
+body.theme-chatfull .thread-item .t-title {
+  padding-right: 54px;
+  font-size: calc(var(--content-fs, 17px) * .88) !important;
+  line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.theme-chatfull .thread-item .t-meta {
+  margin-top: 5px !important;
+  font-size: calc(var(--content-fs, 17px) * .70) !important;
+  color: #8a8a8e !important;
+}
+body.theme-chatfull .thread-item .ti-time {
+  position: absolute; top: 12px; right: 16px;
+  font-size: calc(var(--content-fs, 17px) * .65) !important; color: #b6b6b6 !important;
+}
+body.theme-chatfull .thread-item::after {
+  left: 62px !important; right: 0 !important;
+  height: .5px; background: #e6e6e6;
+}
+
+/* 帖子列表最终形态（用户 2026-12-05 更正）：
+ * ① 间距改回「行高 72 · 内容从左 16 起 · 分隔线缩进 16」；
+ * ② 去掉长胶囊 —— 贴内用的是 body.m-board .thread-item 那套圆角卡片
+ *    （border-radius: 14 + margin: 7px 12px + 阴影 + 按压缩放），
+ *    微信列表是白底通栏、行与行紧贴，这里全部打平。 */
+body.theme-chatfull.m-board .thread-item,
+body.theme-chatfull .thread-item {
+  border-radius: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  border: 0 !important;
+  background: #fff !important;
+  display: block !important;
+  min-height: 72px !important;
+  padding: 12px 16px !important;
+}
+body.theme-chatfull .thread-item:active {
+  transform: none !important;
+  background: #f2f2f2 !important;
+  box-shadow: none !important;
+}
+body.theme-chatfull .thread-item .t-title {
+  padding-right: 54px !important;
+  font-size: calc(var(--content-fs, 17px) * .88) !important;
+  line-height: 1.35 !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.theme-chatfull .thread-item .t-meta { margin-top: 6px !important; font-size: calc(var(--content-fs, 17px) * .70) !important; }
+body.theme-chatfull .thread-item .ti-time { position: absolute; top: 13px; right: 16px; font-size: calc(var(--content-fs, 17px) * .65) !important; color: #b6b6b6 !important; }
+body.theme-chatfull .thread-item::after {
+  content: ''; position: absolute; left: 16px !important; right: 0 !important; bottom: 0;
+  height: .5px; background: #e6e6e6;
+}
+
+/* 分隔线与内容一起右缩到 62px（微信聊天列表：线和文字都从"头像右侧"起） */
+body.theme-chatfull.m-board .thread-item,
+body.theme-chatfull .thread-item {
+  padding: 12px 16px 12px 62px !important;
+}
+body.theme-chatfull .thread-item::after {
+  left: 62px !important;
+}
+
+/* 左侧不再留 62px 空位（用户反馈空白难看）：内容与分隔线一起回到 16px。
+   想要微信那种「线从头像右侧起」的观感，就必须在这一格放东西（首字色块即可）。 */
+body.theme-chatfull.m-board .thread-item,
+body.theme-chatfull .thread-item {
+  padding: 12px 16px !important;
+}
+body.theme-chatfull .thread-item::after {
+  left: 16px !important;
+}
+
+/* 对照微信实拍：顶栏是浅灰 #EDEDED，列表区是纯白 —— 「灰头 + 白身」。
+   之前主页顶栏被我写成白色，跟列表连成一片，少了微信那条明度分界。 */
+body.theme-chatfull .mh-head,
+body.theme-chat .mh-head {
+  background: #ededed !important;
+  border-bottom: 0 !important;
+}
+body.theme-chatfull.m-home #mHome { background: #ffffff !important; }
+/* 帖子页顶栏同理（#mBar 走 --m-bg 已经是 #EDEDED，这里兜底） */
+body.theme-chatfull #mBar { background: #ededed !important; }
+
+/* 设置页底部版本行（只做这一件事，其余设置页样式已回退到 v1.0.27p62） */
+body.theme-chatfull #settingsModal .set-version {
+  padding: 22px 16px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #b6b6b6;
+  background: transparent;
+}
+body.theme-chatfull #settingsModal .set-version span { margin-left: 4px; }
+
+/* 设置页：只保留「收起冗长说明」这一条，控件保持原生（不再自绘开关，避免穿模） */
+body.theme-chatfull #settingsModal .log-tip,
+body.theme-chatfull #settingsModal .set-fish-tip,
+body.theme-chatfull #settingsModal .fish-any-tip,
+body.theme-chatfull #settingsModal .fish-icon-tip { display: none !important; }
+
+/* 设置页：目录 + 二级页（微信结构）—— 只负责排版，不碰原有控件 */
+body.theme-chatfull #settingsModal .sp-home,
+body.theme-chatfull #settingsModal .sp-page { background: #fff; }
+body.theme-chatfull #settingsModal .sp-row {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; min-height: 54px; padding: 0 16px;
+  background: #fff; border: 0; border-bottom: .5px solid #ececec;
+  font-size: 15px; color: #191919; text-align: left;
+  font-family: inherit;
+}
+body.theme-chatfull #settingsModal .sp-row:active { background: #f2f2f2; }
+body.theme-chatfull #settingsModal .sp-row i { font-style: normal; color: #c7c7cc; font-size: 17px; }
+body.theme-chatfull #settingsModal .sp-body { background: #ededed; padding-bottom: 16px; }
+body.theme-chatfull #settingsModal .sp-body .set-section { background: #fff; }
+body.theme-chatfull #settingsModal .sp-body .set-section + .set-section { border-top: 8px solid #ededed !important; }
+
+
+/* 设置页只有一个操作按钮（右上）：目录页显示 ×、二级页显示 ‹。
+   不再在头部左侧额外放返回，避免出现两个返回入口。 */
+body.theme-chatfull #settingsModal .sp-page .sp-body { background: #ededed; padding: 0 0 20px; }
+body.theme-chatfull #settingsModal .sp-page .sp-body .set-section:first-child { border-top: 8px solid #ededed; }
+
+/* ============================================================
+ * 设置二级页：统一成首页目录那种「白底行 + 发丝线 + 右值」的样式
+ * 只调排版：行高、分隔线、内边距、提示文字；不碰控件的盒模型。
+ * ============================================================ */
+body.theme-chatfull #settingsModal .sp-body .set-section { background: #fff !important; }
+/* 组标题 → 行的样子：15px 黑字 + 右侧灰值 */
+body.theme-chatfull #settingsModal .sp-body .set-label {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 16px !important;
+  font-size: 15px !important;
+  font-weight: 400 !important;
+  color: #191919 !important;
+  border-bottom: .5px solid #ececec;
+}
+body.theme-chatfull #settingsModal .sp-body .set-label .set-val {
+  font-size: 13.5px !important;
+  color: #8a8a8e !important;
+}
+/* 滑块行 */
+body.theme-chatfull #settingsModal .sp-slider-row {
+  background: #fff;
+  padding: 6px 16px 14px;
+  border-bottom: .5px solid #ececec;
+}
+body.theme-chatfull #settingsModal .sp-slider-row input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 0 !important;
+  accent-color: #07c160;
+}
+/* 提示文字：行下方的小灰字，不再用大段说明 */
+body.theme-chatfull #settingsModal .sp-hint {
+  background: #fff;
+  padding: 0 16px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8a8a8e;
+  border-bottom: .5px solid #ececec;
+}
+/* 开关行：一行一条，左文右控件（开关保持原生，只排位置） */
+body.theme-chatfull #settingsModal .sp-body .check-opt {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 16px !important;
+  font-size: 15px !important;
+  color: #191919 !important;
+  border-bottom: .5px solid #ececec;
+}
+body.theme-chatfull #settingsModal .sp-body .check-opt input[type="checkbox"] {
+  order: 2;
+  flex: none;
+  margin: 0 !important;
+}
+/* 皮肤行 */
+body.theme-chatfull #settingsModal .sp-body .theme-row {
+  display: block !important;
+  padding: 0 !important;
+  gap: 0;
+}
+body.theme-chatfull #settingsModal .sp-body .theme-opt {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-bottom: .5px solid #ececec !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  font-size: 15px !important;
+  color: #191919 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .theme-opt .theme-swatch { width: 26px; height: 26px; border-radius: 7px; }
+
+/* 设置页：8px 的粗分组条一律换成 0.5px 细线（用户要求「粗条换细条」） */
+body.theme-chatfull #settingsModal .set-section + .set-section,
+body.theme-chatfull #settingsModal .sp-body .set-section + .set-section,
+body.theme-chatfull #settingsModal .set-group-head + .set-section {
+  border-top: .5px solid #e6e6e6 !important;
+}
+body.theme-chatfull #settingsModal .sp-page .sp-body .set-section:first-child {
+  border-top: 0 !important;
+}
+/* 主页「全部板块」前的 8px 条也收细 */
+body.theme-chatfull .mh-card.mh-add { border-top: .5px solid #e6e6e6 !important; }
+
+/* 二级页里那条「粗灰条」的真凶：.sp-body 的背景是 #EDEDED + 20px padding，
+   每个分组结束后就会露出一段灰带。改成白底 + 底部留白用白色 padding。 */
+body.theme-chatfull #settingsModal .sp-page .sp-body {
+  background: #ffffff !important;
+  padding: 0 0 28px !important;
+}
+body.theme-chatfull #settingsModal .sp-page .sp-body .set-section:first-child {
+  border-top: 0 !important;
+}
+/* 设置弹窗整体也用白底，避免任何缝隙露出灰带 */
+body.theme-chatfull #settingsModal .settings-body { background: #ffffff !important; }
+
+/* 分组之间保留一条「细线」分隔（不是取消）：
+   行内用 0.5px 发丝线，分组之间用 1px #E0E0E0 —— 看得见，但不粗。 */
+body.theme-chatfull #settingsModal .sp-body .set-section + .set-section,
+body.theme-chatfull #settingsModal .set-section + .set-section {
+  border-top: 1px solid #e0e0e0 !important;
+}
+
+/* 分组之间的分隔条直接取消：只保留行与行之间的 0.5px 发丝线 */
+body.theme-chatfull #settingsModal .sp-body .set-section + .set-section,
+body.theme-chatfull #settingsModal .set-section + .set-section,
+body.theme-chatfull #settingsModal .set-group-head + .set-section {
+  border-top: 0 !important;
+}
+
+/* 二级页里最后一行也保留细线（自动翻页这类单行分组下方不再空着） */
+body.theme-chatfull #settingsModal .sp-body .check-opt:last-child,
+body.theme-chatfull #settingsModal .sp-body .theme-opt:last-child,
+body.theme-chatfull #settingsModal .sp-body .set-label:last-child {
+  border-bottom: .5px solid #e6e6e6 !important;
+}
+
+/* 二级页里隐藏「纯标题」行（无右侧值的分组标题） */
+body.theme-chatfull #settingsModal .sp-body .set-label.sp-label-plain { display: none !important; }
+
+/* 二级页里的按钮组（导出/导入配置、功能帮助/关于本软件…）
+   也排成整行、行间与末行都带 0.5px 细线，和开关行保持一致 */
+body.theme-chatfull #settingsModal .sp-body .fav-tools {
+  display: block !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  margin: 0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  min-height: 52px;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-bottom: .5px solid #e6e6e6 !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  color: #07c160 !important;
+  font-size: 15px !important;
+  font-weight: 400 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn:active { background: #f2f2f2 !important; }
+
+/* 统一设置页所有分隔线：一律 0.5px、同色，杜绝粗细不一 */
+body.theme-chatfull #settingsModal .sp-body .tool-btn,
+body.theme-chatfull #settingsModal .sp-body .check-opt,
+body.theme-chatfull #settingsModal .sp-body .theme-opt,
+body.theme-chatfull #settingsModal .sp-body .set-label,
+body.theme-chatfull #settingsModal .sp-body .sp-hint,
+body.theme-chatfull #settingsModal .sp-body .sp-slider-row,
+body.theme-chatfull #settingsModal .sp-body .fav-tools {
+  border-top: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: .5px solid #e6e6e6 !important;
+  box-shadow: none !important;
+}
+body.theme-chatfull #settingsModal .sp-body .set-section,
+body.theme-chatfull #settingsModal .sp-body .fav-tools { border-bottom: 0 !important; }
+
+/* 分隔线统一成「1px + 极浅色」：0.5px 在非整数像素比下会被半像素采样，
+   有的落在整像素（看着细）、有的落在半像素（发虚发深，看着粗）。
+   1px #F0F0F0 在视觉上等价于 0.5px #E6E6E6，但每条渲染一致。 */
+body.theme-chatfull #settingsModal .sp-body .tool-btn,
+body.theme-chatfull #settingsModal .sp-body .check-opt,
+body.theme-chatfull #settingsModal .sp-body .theme-opt,
+body.theme-chatfull #settingsModal .sp-body .set-label,
+body.theme-chatfull #settingsModal .sp-body .sp-hint,
+body.theme-chatfull #settingsModal .sp-body .sp-slider-row {
+  border-bottom: 1px solid #f0f0f0 !important;
+}
+
+/* 配置备份这两个按钮中间的线：改成「单一来源」绘制，避免两条边框叠在一起。
+   按钮自己不画线，相邻按钮之间由 + 选择器画一条，整组底部由容器画一条。 */
+body.theme-chatfull #settingsModal .sp-body .fav-tools { border-bottom: 1px solid #f0f0f0 !important; }
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn {
+  border: 0 !important;
+  border-bottom: 0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn {
+  border-top: 1px solid #f0f0f0 !important;
+}
+
+/* 按钮之间那条线「一细一粗」的真凶找到了：
+   老规则用 ::before 画了一条 1px + scaleY(.5) 的线，而且 left:16px（左边缩进），
+   我后加的 border-top 是整宽的 1px —— 两条在右侧重叠，于是左边浅（只有半像素线）、
+   右边深（两条叠加）。现在只保留 ::before 一条，去掉所有 border。 */
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn,
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn {
+  border: 0 !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 1px;
+  background: #f0f0f0;
+  transform: none;
+  pointer-events: none;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools { border-bottom: 1px solid #f0f0f0 !important; }
+
+/* 中间那条线改成和底部那条线「完全同一种画法」：
+   都交给 border 画（1px solid #f0f0f0），并把旧的 ::before 半像素线彻底关掉。 */
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn::before {
+  content: none !important;
+  display: none !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn {
+  border-top: 1px solid #f0f0f0 !important;
+  border-bottom: 0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools {
+  border-bottom: 1px solid #f0f0f0 !important;
+}
+
+/* ============================================================
+ * 设置子页统一：所有行线都改用「1px border #F0F0F0」这一种画法，
+ * 并把早期 ::before 半像素 + 左缩进 16px 的旧线全部关掉
+ * （它和 border 叠在右侧，导致同一页有的线深有的线浅）。
+ * ============================================================ */
+body.theme-chatfull #settingsModal .settings-body .check-opt::before,
+body.theme-chatfull #settingsModal .settings-body .theme-opt::before,
+body.theme-chatfull #settingsModal .sp-body .check-opt::before,
+body.theme-chatfull #settingsModal .sp-body .theme-opt::before {
+  content: none !important;
+  display: none !important;
+}
+body.theme-chatfull #settingsModal .sp-body .set-label,
+body.theme-chatfull #settingsModal .sp-body .check-opt,
+body.theme-chatfull #settingsModal .sp-body .theme-opt,
+body.theme-chatfull #settingsModal .sp-body .sp-hint,
+body.theme-chatfull #settingsModal .sp-body .sp-slider-row,
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn {
+  border-top: 0 !important;
+  border-bottom: 1px solid #f0f0f0 !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn {
+  border-top: 1px solid #f0f0f0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools { border-bottom: 1px solid #f0f0f0 !important; }
+
+/* 上一版把按钮也纳入了「每行 border-bottom」，于是：
+   按钮1的底边框 + 按钮2的上边框 = 两条线贴在一起 → 又变粗。
+   按钮一律不画底边框，按钮之间只由相邻按钮的上边框画一条。 */
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn,
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn {
+  border-bottom: 0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn + .tool-btn {
+  border-top: 1px solid #f0f0f0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .fav-tools {
+  border-bottom: 1px solid #f0f0f0 !important;
+}
+
+/* 字号滑块行：右侧实时显示当前 px（拖动时同步更新） */
+body.theme-chatfull #settingsModal .sp-body .sp-slider-row {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+}
+body.theme-chatfull #settingsModal .sp-body .sp-slider-row input[type="range"] {
+  flex: 1 1 auto;
+  width: auto !important;
+  margin: 0 !important;
+}
+body.theme-chatfull #settingsModal .sp-body .sp-slider-val {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  font-size: 13.5px;
+  color: #8a8a8e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+ * ③ 开关换成微信绿：只改外观，位置仍在文字左侧，
+ *    用 vertical-align: middle + 负 margin 抵消高度，不撑高行、不压字。
+ * ============================================================ */
+body.theme-chatfull .modal .check-opt input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e5e5ea;
+  position: relative;
+  vertical-align: middle;
+  margin: -6px 10px -6px 0;
+  flex: none;
+  transition: background .2s ease;
+  box-shadow: none !important;
+}
+body.theme-chatfull .modal .check-opt input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .18);
+  transition: left .2s ease;
+}
+body.theme-chatfull .modal .check-opt input[type="checkbox"]:checked { background: #07c160; }
+body.theme-chatfull .modal .check-opt input[type="checkbox"]:checked::after { left: 20px; }
+
+/* 设置页里的功能介绍/说明小字：所有皮肤（含 NGA 黄）一律收起 */
+#settingsModal .log-tip,
+#settingsModal .set-fish-tip,
+#settingsModal .fish-any-tip,
+#settingsModal .fish-icon-tip,
+#settingsModal .modal-sub { display: none !important; }
+
+/* 字号：去掉文字说明，只留滑块右侧的当前 px；滑块行整体往下挪一点 */
+body.theme-chatfull #settingsModal .sp-body .sp-hint { display: none !important; }
+body.theme-chatfull #settingsModal .sp-body .sp-slider-row {
+  padding: 20px 16px !important;
+}
+
+/* 字号滑块行：所有皮肤都按「滑块 + 右侧 px」一行排（之前只在微信皮肤下生效，
+   NGA 黄 里 17px 会掉到下一行左侧，看起来像揉在一起） */
+#settingsModal .sp-slider-row {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px !important;
+}
+#settingsModal .sp-slider-row input[type="range"] {
+  flex: 1 1 auto;
+  width: auto !important;
+  margin: 0 !important;
+}
+#settingsModal .sp-slider-val {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  font-size: 13px;
+  color: #8a8a8e;
+}
+
+/* ============================================================
+ * 所有皮肤统一套用「目录 + 二级页」设置样式（NGA 黄 也用这一套）
+ * 这里给的是一份无皮肤前缀的覆盖，值与该皮肤下保持一致：
+ * 白底行 + 1px #F0F0F0 分隔 + 绿色控件
+ * ============================================================ */
+#settingsModal .sp-home, #settingsModal .sp-page { background: #fff; }
+#settingsModal .sp-row {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; min-height: 54px; padding: 0 16px;
+  background: #fff; border: 0; border-bottom: 1px solid #f0f0f0;
+  font-size: 15px; color: #191919; text-align: left; font-family: inherit;
+}
+#settingsModal .sp-row:active { background: #f2f2f2; }
+#settingsModal .sp-row i { font-style: normal; color: #c7c7cc; font-size: 17px; }
+#settingsModal .sp-body { background: #fff; padding: 0 0 28px; }
+#settingsModal .sp-body .set-section { background: #fff !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; }
+#settingsModal .sp-body .set-label {
+  display: flex !important; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 52px; padding: 0 16px !important;
+  font-size: 15px !important; font-weight: 400 !important; color: #191919 !important;
+  border-bottom: 1px solid #f0f0f0;
+}
+#settingsModal .sp-body .set-label.sp-label-plain { display: none !important; }
+#settingsModal .sp-body .check-opt {
+  display: flex !important; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 52px; padding: 0 16px !important;
+  font-size: 15px !important; color: #191919 !important;
+  border-bottom: 1px solid #f0f0f0;
+}
+#settingsModal .sp-body .check-opt input[type="checkbox"] {
+  order: 2; flex: none; margin: 0 !important;
+  width: 46px; height: 28px; -webkit-appearance: none; appearance: none;
+  border-radius: 999px; background: #e5e5ea; position: relative;
+}
+#settingsModal .sp-body .check-opt input[type="checkbox"]::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 24px; height: 24px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 4px rgba(0,0,0,.18);
+}
+#settingsModal .sp-body .check-opt input[type="checkbox"]:checked { background: #07c160; }
+#settingsModal .sp-body .check-opt input[type="checkbox"]:checked::after { left: 20px; }
+#settingsModal .sp-body .theme-row { display: block !important; padding: 0 !important; }
+#settingsModal .sp-body .theme-opt {
+  display: flex !important; align-items: center; gap: 10px;
+  min-height: 56px; padding: 0 16px !important;
+  border: 0 !important; border-bottom: 1px solid #f0f0f0 !important;
+  border-radius: 0 !important; background: #fff !important;
+  font-size: 15px !important; color: #191919 !important;
+}
+#settingsModal .sp-body .fav-tools { display: block !important; padding: 0 !important; margin: 0 !important; }
+#settingsModal .sp-body .fav-tools .tool-btn {
+  display: flex !important; align-items: center; justify-content: center;
+  width: 100% !important; min-height: 52px; margin: 0 !important; padding: 0 16px !important;
+  border: 0 !important; border-radius: 0 !important; background: #fff !important;
+  color: #07c160 !important; font-size: 15px !important;
+}
+#settingsModal .set-version { padding: 22px 16px 12px; text-align: center; font-size: 12px; color: #b6b6b6; }
+
+/* ============================================================
+ * A. 开关穿模修复（所有皮肤）：行改成 block，文字自然流；
+ *    开关绝对定位到右侧、垂直居中，文字用 padding-right 让位。
+ *    （flex + order 会在长文案/内联 <b> 时挤压开关，这里弃用）
+ * ============================================================ */
+#settingsModal .sp-body .check-opt {
+  position: relative !important;
+  display: block !important;
+  min-height: 52px;
+  padding: 15px 88px 15px 16px !important;
+  line-height: 1.45;
+}
+#settingsModal .sp-body .check-opt > input[type="checkbox"],
+#settingsModal .sp-body .check-opt input[type="checkbox"] {
+  position: absolute !important;
+  right: 16px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  margin: 0 !important;
+  width: 46px !important;
+  height: 28px !important;
+  order: 0 !important;
+  -webkit-appearance: none; appearance: none;
+  border-radius: 999px; background: #e5e5ea;
+  box-shadow: none !important;
+}
+#settingsModal .sp-body .check-opt input[type="checkbox"]::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.18);
+  transition: left .2s ease;
+}
+#settingsModal .sp-body .check-opt input[type="checkbox"]:checked::after { left: 20px; }
+
+/* ============================================================
+ * B. 颜色适配：微信皮肤用绿，NGA 黄 用金色；黄的目录页改成
+ *    「米黄底 + 白色圆角卡」，不再是一整块白色浮在米黄上。
+ * ============================================================ */
+body.theme-chatfull #settingsModal .sp-body .check-opt input[type="checkbox"]:checked { background: #07c160; }
+body.theme-chatfull #settingsModal .sp-body .fav-tools .tool-btn { color: #07c160 !important; }
+
+body:not(.theme-chatfull) #settingsModal .settings-body { background: var(--m-bg, #F2EBD7) !important; }
+body:not(.theme-chatfull) #settingsModal .sp-page .sp-body { background: transparent !important; }
+body:not(.theme-chatfull) #settingsModal .sp-home,
+body:not(.theme-chatfull) #settingsModal .sp-page {
+  background: #fff !important;
+  margin: 12px !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(80, 66, 30, .06);
+}
+body:not(.theme-chatfull) #settingsModal .sp-row,
+body:not(.theme-chatfull) #settingsModal .sp-body .set-section { background: #fff !important; border-radius: 0 !important; }
+body:not(.theme-chatfull) #settingsModal .sp-body .set-section { margin: 0 0 12px 0 !important; border-radius: 12px !important; overflow: hidden; }
+body:not(.theme-chatfull) #settingsModal .sp-body { background: transparent !important; padding: 0 !important; }
+body:not(.theme-chatfull) #settingsModal .sp-body .check-opt input[type="checkbox"]:checked { background: var(--m-act, #B0863C) !important; }
+body:not(.theme-chatfull) #settingsModal .sp-body .fav-tools .tool-btn { color: var(--m-act, #B0863C) !important; }
+body:not(.theme-chatfull) #settingsModal .sp-row i { color: #c9c0a8; }
+body:not(.theme-chatfull) #settingsModal .set-version { color: #a99f86; }
+
+/* ============================================================
+ * 开关最终方案：span 画外观（几何完全可控），原生 input 透明覆盖负责点击
+ * ============================================================ */
+#settingsModal .sp-body .check-opt { position: relative !important; padding-right: 88px !important; }
+#settingsModal .sp-body .check-opt .sw {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  margin-top: -14px;
+  width: 46px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e5e5ea;
+  transition: background .2s ease;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+#settingsModal .sp-body .check-opt .sw::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .18);
+  transition: left .2s ease;
+}
+#settingsModal .sp-body .check-opt .sw.on::after { left: 20px; }
+#settingsModal .sp-body .check-opt input.sw-input {
+  position: absolute !important;
+  right: 16px !important;
+  top: 50% !important;
+  margin: 0 !important;
+  width: 46px !important;
+  height: 28px !important;
+  transform: translateY(-50%) !important;
+  opacity: 0 !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  z-index: 2;
+  cursor: pointer;
+}
+/* 配色：微信绿 / NGA 金 */
+body.theme-chatfull #settingsModal .sp-body .check-opt .sw.on { background: #07c160; }
+body:not(.theme-chatfull) #settingsModal .sp-body .check-opt .sw.on { background: var(--m-act, #B0863C); }
+
+/* ============================================================
+ * NGA 黄 · 设置页：全部改成米黄底（去掉所有白色卡片/白底行）
+ * 只保留细分隔线，颜色与页面底色一致
+ * ============================================================ */
+body:not(.theme-chatfull) #settingsModal .modal,
+body:not(.theme-chatfull) #settingsModal .settings-body,
+body:not(.theme-chatfull) #settingsModal .sp-home,
+body:not(.theme-chatfull) #settingsModal .sp-page,
+body:not(.theme-chatfull) #settingsModal .sp-body,
+body:not(.theme-chatfull) #settingsModal .sp-body .set-section,
+body:not(.theme-chatfull) #settingsModal .sp-row,
+body:not(.theme-chatfull) #settingsModal .sp-body .set-label,
+body:not(.theme-chatfull) #settingsModal .sp-body .check-opt,
+body:not(.theme-chatfull) #settingsModal .sp-body .theme-opt,
+body:not(.theme-chatfull) #settingsModal .sp-body .fav-tools,
+body:not(.theme-chatfull) #settingsModal .sp-body .fav-tools .tool-btn,
+body:not(.theme-chatfull) #settingsModal .sp-slider-row {
+  background: var(--m-bg, #F2EBD7) !important;
+}
+body:not(.theme-chatfull) #settingsModal .sp-home,
+body:not(.theme-chatfull) #settingsModal .sp-page,
+body:not(.theme-chatfull) #settingsModal .sp-body .set-section {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+body:not(.theme-chatfull) #settingsModal .modal-head { background: var(--m-bg, #F2EBD7) !important; }
+
+/* 引用块里的表情包：和正文同尺寸
+   正文 `.p-body .nga-smile { height: 2.2em }`，引用块字号更小（12.5px），
+   2.2em 就跟着缩了。这里直接按正文基准字号算死高度。 */
+body.theme-chat.m-thread .chat-quote .nga-smile,
+body.theme-chat.m-thread .p-body .nga-quote .nga-smile,
+body.theme-chatfull .chat-quote .nga-smile,
+body.theme-chatfull .p-body .nga-quote .nga-smile {
+  height: calc(var(--content-fs, 17px) * 2.2) !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  vertical-align: -0.62em;
+  margin: 0 1px !important;
+}
+
+/* 回复数：细线气泡图标 + 数字，颜色随皮肤（微信灰 / NGA 金） */
+.t-rep { display: inline-flex; align-items: center; gap: 3px; }
+.t-rep-ico { width: 15px; height: 15px; flex: none; vertical-align: -2px; }
+body.theme-chatfull .t-meta .t-rep,
+body.theme-chat .t-meta .t-rep { color: #8a8a8e !important; }
+body:not(.theme-chatfull):not(.theme-chat) .t-meta .t-rep { color: var(--m-text-2, #8a8a8e) !important; }
+
+/* 回复数数字：跟皮肤强调色（微信绿 / NGA 金），图标保持灰 */
+body.theme-chatfull .t-meta .t-rep,
+body.theme-chat .t-meta .t-rep { color: var(--m-act, #07c160) !important; }
+body:not(.theme-chatfull):not(.theme-chat) .t-meta .t-rep { color: var(--m-act, #B0863C) !important; }
+body.theme-chatfull .t-meta .t-rep-ico { color: #8a8a8e; }
+body:not(.theme-chatfull):not(.theme-chat) .t-meta .t-rep-ico { color: var(--m-text-2, #8a8a8e); }
+
+/* ============================================================
+ * 页面转场：进入下一层时新页面从右滑入，返回时从左侧滑回
+ * （对齐用户录屏里的推入/推出效果）
+ * ============================================================ */
+@keyframes ngaPushInRight {
+  from { opacity: .35; transform: translate3d(28%, 0, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ngaPushInLeft {
+  from { opacity: .35; transform: translate3d(-22%, 0, 0); }
+  to   { opacity: 1; transform: none; }
+}
+body.nav-fwd.m-thread #contentPane,
+body.nav-fwd.m-thread .col-content,
+body.nav-fwd.m-detail #contentPane {
+  animation: ngaPushInRight .3s cubic-bezier(.22, 1, .36, 1) both;
+  will-change: transform, opacity;
+}
+body.nav-back.m-board #leftPostsView,
+body.nav-back.m-board .col-threads,
+body.nav-back.m-home #mHome,
+body.nav-back.m-boards #mBoards {
+  animation: ngaPushInLeft .3s cubic-bezier(.22, 1, .36, 1) both;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.nav-fwd.m-thread #contentPane, body.nav-fwd.m-thread .col-content,
+  body.nav-fwd.m-detail #contentPane,
+  body.nav-back.m-board #leftPostsView, body.nav-back.m-board .col-threads,
+  body.nav-back.m-home #mHome, body.nav-back.m-boards #mBoards { animation: none !important; }
+}
+
+/* 引用来源弹层：正文排版与帖子正文完全一致（字号跟随设置、行高、字体族、表情尺寸） */
+#quoteFullMask .qf-body,
+#quoteFullMask .qf-post {
+  font-family: inherit;
+  font-size: var(--content-fs, 17px) !important;
+  line-height: 1.68 !important;
+  color: var(--m-text, #1c1c1e) !important;
+  -webkit-text-size-adjust: 100%;
+}
+#quoteFullMask .qf-post .nga-smile {
+  height: calc(var(--content-fs, 17px) * 2.2) !important;
+  width: auto !important;
+  max-width: none !important;
+  vertical-align: -0.62em;
+  margin: 0 1px !important;
+}
+#quoteFullMask .qf-post .nga-quote {
+  font-size: calc(var(--content-fs, 17px) * .84) !important;
+  line-height: 1.55 !important;
+}
+
+/* 引用弹层里文字被裁成横条：引用块在列表里被 clamp 过（固定高度 + overflow: clip），
+   克隆到弹层后内层仍然带着这些限制。这里把高度/溢出全部解开放。 */
+#quoteFullMask .qf-body .nga-quote,
+#quoteFullMask .qf-body .nga-quote > *,
+#quoteFullMask .qf-body .qf-post,
+#quoteFullMask .qf-body .qf-post > * {
+  max-height: none !important;
+  height: auto !important;
+  overflow: visible !important;
+  -webkit-line-clamp: unset !important;
+  line-height: 1.7 !important;
+}
+#quoteFullMask .qf-body .nga-quote { display: block !important; }
+#quoteFullMask .qf-body .qf-post { display: block !important; }
+
+/* 登录页：4 个入口按钮的层级配色 */
+#mLogin .ml-btn.ml-main {
+  background: var(--m-act, #2e6da4) !important;
+  color: #fff !important;
+  height: 50px;
+  font-size: 16px;
+  font-weight: 600;
+}
+#mLogin .ml-btn.ml-main2,
+#mLogin .ml-btn.ml-main3,
+#mLogin .ml-btn.ml-main4 {
+  height: 46px;
+  font-size: 15px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--m-act, #2e6da4) 10%, #fff) !important;
+  color: var(--m-act, #2e6da4) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-act, #2e6da4) 26%, transparent) !important;
+  margin-top: 10px;
+}
+#mLogin .ml-btn.ml-main2:active,
+#mLogin .ml-btn.ml-main3:active,
+#mLogin .ml-btn.ml-main4:active { opacity: .85; }
+#mLogin .ml-cookietip {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #8a8a8e;
+  text-align: center;
+}
+
+/* 登录页：按微信-移动端皮肤收敛配色（绿主色 + 浅灰底按钮） */
+#mLogin .ml-btn.ml-main {
+  background: #07c160 !important;
+  color: #fff !important;
+  box-shadow: 0 2px 10px rgba(7, 193, 96, .22) !important;
+}
+#mLogin .ml-btn.ml-main2,
+#mLogin .ml-btn.ml-main3,
+#mLogin .ml-btn.ml-main4 {
+  background: #f4f8f4 !important;
+  color: #07a552 !important;
+  box-shadow: inset 0 0 0 1px rgba(7, 193, 96, .22) !important;
+}
+#mLogin .ml-hint {
+  color: #8a8a8e !important;
+  font-size: 12.5px !important;
+  line-height: 1.6 !important;
+  text-align: center;
+}
+#mLogin .ml-card { border-radius: 18px !important; }
+
+/* ============================================================
+ * App 登录页：按「微信-移动端」重做视觉
+ *   浅灰页底 + 白色圆角卡 + 黑色标题 + 微信绿主按钮
+ * ============================================================ */
+#mLogin {
+  background: #f2f2f2 !important;
+  background-image: none !important;
+}
+#mLogin .ml-card {
+  background: #fff !important;
+  border-radius: 18px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04) !important;
+  border: 0 !important;
+}
+#mLogin .ml-brand {
+  color: #111 !important;
+  font-weight: 700 !important;
+  letter-spacing: -.2px;
+}
+#mLogin .ml-sub {
+  color: #8a8a8e !important;
+  font-size: 13px !important;
+}
+#mLogin .ml-logo-img {
+  border-radius: 16px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .08) !important;
+}
+#mLogin .ml-btn.ml-main {
+  background: #07c160 !important;
+  color: #fff !important;
+  border-radius: 12px !important;
+  height: 50px !important;
+  font-size: 16.5px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+#mLogin .ml-btn.ml-main:active { background: #06ad56 !important; }
+#mLogin .ml-hint {
+  color: #8a8a8e !important;
+  font-size: 12.5px !important;
+  line-height: 1.6 !important;
+  text-align: center !important;
+  padding: 0 6px !important;
+}
+#mLogin .ml-adv summary {
+  color: #576b95 !important;
+  font-size: 14px !important;
+}
+#mLogin .ml-guest {
+  color: #576b95 !important;
+  font-size: 14px !important;
+}
+#mLogin .ml-foot { color: #b6b6b6 !important; font-size: 11.5px !important; }
+#mLogin .ml-diag, #mLogin .ml-err { color: #8a8a8e !important; }
+#mLogin .ml-err:not(:empty) { color: #e64340 !important; }
+
+/* 登录页（图四）整体按微信-移动端皮肤重排 */
+#mLogin {
+  background: #ededed !important;
+}
+#mLogin .ml-card {
+  background: #ffffff !important;
+  border-radius: 20px !important;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, .05) !important;
+  padding: 28px 20px 22px !important;
+}
+#mLogin .ml-hero { padding-bottom: 22px !important; }
+#mLogin .ml-brand {
+  font-size: 26px !important;
+  font-weight: 700 !important;
+  color: #111 !important;
+  letter-spacing: -.3px;
+}
+#mLogin .ml-sub {
+  font-size: 13px !important;
+  color: #8a8a8e !important;
+  margin-top: 6px !important;
+}
+#mLogin .ml-btn {
+  border-radius: 12px !important;
+  height: 50px !important;
+  font-size: 16px !important;
+}
+#mLogin .ml-btn.ml-main {
+  background: #07c160 !important;
+  color: #fff !important;
+  box-shadow: 0 3px 12px rgba(7, 193, 96, .25) !important;
+}
+#mLogin .ml-btn.ml-sub2 {
+  background: #f4f4f5 !important;
+  color: #111 !important;
+  box-shadow: none !important;
+  height: 44px !important;
+  font-size: 14px !important;
+  margin-top: 10px;
+}
+#mLogin .ml-hint {
+  color: #8a8a8e !important;
+  font-size: 12.5px !important;
+  line-height: 1.65 !important;
+  padding: 14px 4px 0 !important;
+  text-align: center;
+}
+#mLogin .ml-adv,
+#mLogin .ml-guest,
+#mLogin .ml-foot { font-size: 13px !important; color: #8a8a8e !important; }
+#mLogin .ml-cookie {
+  border-radius: 10px !important;
+  border: 1px solid #e6e6e8 !important;
+  background: #fafafa !important;
+}
+
+/* 登录页：登录方式建议（微信-移动端风格） */
+#mLogin .ml-tips {
+  margin-top: 18px;
+  padding: 14px 14px 6px;
+  background: #f7f7f8;
+  border-radius: 12px;
+  text-align: left;
+}
+#mLogin .ml-tip-t {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #111;
+  margin-bottom: 8px;
+}
+#mLogin .ml-tip {
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: #6b6b70;
+  padding: 5px 0;
+}
+#mLogin .ml-tip b {
+  color: #111;
+  font-weight: 600;
+}
+#mLogin .ml-tip + .ml-tip { border-top: .5px solid #ececec; }
+
+/* 设置 · 外观与皮肤：字号行与恢复默认按钮 */
+#settingsModal .sp-body .set-label .set-val {
+  font-size: 13.5px !important;
+  color: #8a8a8e !important;
+  font-variant-numeric: tabular-nums;
+}
+#settingsModal .sp-fs-actions {
+  padding: 4px 16px 14px;
+  background: #fff;
+}
+#settingsModal .sp-fs-reset {
+  width: fit-content;
+  margin: 0 auto;
+  display: block;
+  padding: 0 22px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: #f2f2f2;
+  color: #111;
+  font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
+}
+#settingsModal .sp-fs-reset:active { background: #e6e6e6; }
+
+/* 设置 · 字号：标题居中一行（不再显示会失真的标题右侧数值） */
+#settingsModal .sp-fs-head {
+  background: #fff;
+  padding: 16px 16px 6px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  color: #111;
+}
+
+/* 搜索结果列表：回复图标与板块列表保持一致（新细线气泡） */
+.ms-meta .t-rep-ico {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin: 0 1px 0 2px;
+  color: #8a8a8e;
+  opacity: .95;
+}
+.ms-meta .ms-rep-n { margin-left: 1px; }
+body.theme-yellow .ms-meta .t-rep-ico { color: #8a8576; }
+
+/* ============================================================
+ * 板块图标高清化
+ * NGA 图床只给 40×40 的 ficon，在 3x 屏上显示 42dp 需要 126px，
+ * 浏览器直接放大会糊。JS 侧会先用 native 取字节、canvas 高质量放大 +
+ * 锐化，再把成图换给 <img>（见 hdIcon）；这里只保证插值平滑。
+ * 注意：不能用 -webkit-optimize-contrast —— 它会把小图放大成块状锯齿。
+ * ============================================================ */
+.mh-ico img,
+.mb-tile-ico img,
+.msf-ico img,
+.m-sub-ico,
+.tab-icon,
+.picker-icon,
+.head-icon,
+#boardIcon {
+  image-rendering: auto;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+
+
+/* 设置 · 板块图标大小：分段选择 */
+.sp-seg {
+  display: flex;
+  gap: 8px;
+  padding: 4px 16px 10px;
+  background: #fff;
+}
+.sp-seg-btn {
+  flex: 1;
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: #f2f2f2;
+  color: #4a4a4f;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+}
+.sp-seg-btn.on {
+  background: #07c160;
+  color: #fff;
+  font-weight: 600;
+}
+.sp-icon-hint {
+  padding: 0 16px 14px;
+  background: #fff;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #8a8a8e;
+}
+
+/* 四档图标尺寸：按钮更紧凑 */
+.sp-seg.sp-seg-4 { gap: 6px; }
+.sp-seg.sp-seg-4 .sp-seg-btn {
+  font-size: 12.5px;
+  height: 36px;
+  padding: 0 2px;
+}
+
+/* ============================================================
+ * 帖子列表：标题完整显示（不截断成一行）
+ * 微信皮肤此前有 4 条重复规则都写了
+ *   white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+ * 导致长标题被压成「…」结尾的一行。这里统一放开：
+ * 标题按容器宽度自动折行，显示完整文字；右侧留出的 54px 仍然
+ * 预留给绝对定位的时间戳，折行后的每一行都不会压到时间。
+ * ============================================================ */
+body.m-board .thread-item .t-title,
+body.theme-chatfull .thread-item .t-title {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  -webkit-line-clamp: unset !important;
+  display: block !important;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+/* 多行标题时行高略收紧，避免行距过大 */
+body.theme-chatfull .thread-item .t-title { line-height: 1.4 !important; }
+
+/* ============================================================
+ * 帖子列表：时间戳从「右上角绝对定位」改为「跟在回复数后面」
+ * 原因：标题允许折行后，绝对定位的时间会压到第二行标题上（穿模）。
+ * DOM 顺序本来就是 作者 → 回复数 → 时间，所以只要把时间拉回正常流即可。
+ * ============================================================ */
+body.theme-chatfull .thread-item .ti-time,
+body.m-board .thread-item .ti-time {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  left: auto !important;
+  bottom: auto !important;
+  margin: 0 0 0 10px !important;
+  font-size: calc(var(--content-fs, 17px) * .65) !important;
+  color: #b6b6b6 !important;
+  white-space: nowrap;
+  flex: none;
+}
+/* 标题不再需要给右上角时间让位 */
+body.theme-chatfull .thread-item .t-title,
+body.m-board .thread-item .t-title {
+  padding-right: 0 !important;
+}
+/* meta 行：作者名可省略，回复数和时间固定在右侧不被挤掉 */
+body.theme-chatfull .thread-item .t-meta,
+body.m-board .thread-item .t-meta {
+  display: flex !important;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+body.theme-chatfull .thread-item .t-meta > span:first-child,
+body.m-board .thread-item .t-meta > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.theme-chatfull .thread-item .t-rep,
+body.m-board .thread-item .t-rep {
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
+/* ============================================================
+ * 黄皮肤 · 外观与皮肤页：白底改界面主色黄（--m-bg = --bg #f7f4ea）
+ * 分段按钮选中色 绿(#07c160) → 主题金黄(--nga-dark #e3bd63)
+ * ============================================================ */
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] {
+  background: var(--m-bg, #f7f4ea) !important;
+}
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-body { background: transparent !important; }
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .set-section { background: transparent !important; }
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-fs-head,
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-slider-row,
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-fs-actions,
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-seg,
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-icon-hint { background: transparent; }
+/* 未选中分段按钮：白改浅棕调，选中改金黄 */
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-seg-btn {
+  background: rgba(61, 49, 21, .08);
+  color: #5a4a10;
+}
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-seg-btn.on {
+  background: var(--nga-dark, #e3bd63);
+  color: #3d3115;
+}
+/* 米黄底上的分隔线与滑块值颜色 */
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .theme-opt:not(:first-child)::before,
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .check-opt:not(:first-child)::before {
+  border-color: rgba(61, 49, 21, .18);
+}
+body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-slider-val { color: #8a8576; }

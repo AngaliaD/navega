@@ -1,0 +1,107 @@
+# ===== 依赖与工具链 =====
+node_modules/
+build-env/
+
+# ===== 构建产物与历史产物 =====
+nga-desktop/dist*/
+nga-mobile/dist/
+nga-mobile/android/build/
+nga-mobile/android/app/build/
+nga-mobile/android/.gradle/
+nga-mobile/android/capacitor-cordova-android-plugins/
+*.apk
+*.aab
+*.exe
+*.asar
+
+# ===== 签名与本地环境 =====
+# 签名密钥（android/keys/ngalive.jks）绝对不入库
+nga-mobile/android/keys/
+nga-mobile/android/local.properties
+nga-mobile/android/*.log
+
+# ===== 本地用户数据副本（含 Cookie / 登录会话，绝不能公开）=====
+tmp-check-userdata*/
+tmp-wx-userdata/
+tmp-edge-profile/
+tmp-*/
+tmp/
+tmp_img/
+tmp-img/
+vtmp/
+
+# ===== 验证脚手架与产物（含真实帖子截图、抓取结果、线上分享码）=====
+shot-ck/
+*-shots/
+apk-share/
+generated-images/
+repro-tmp/
+_removed_locales_*/
+_electron_locales_tmp_*/
+incoming-*/
+lumaga-ref/
+icon-work/
+design/
+
+# ===== 开发过程截图 =====
+nga-mobile/*.png
+nga-desktop/*.png
+*.mp4
+
+# ===== 日志 =====
+*.log
+
+# ===== 一次性排查脚本（非产品代码）=====
+nga-mobile/probe*.js
+nga-mobile/verify*.js
+nga-mobile/repro*.js
+nga-mobile/shot*.js
+nga-mobile/smoke-*.js
+nga-mobile/qr-fix-*.js
+nga-mobile/fixed-run.js
+nga-mobile/default-page-run.js
+nga-mobile/idx.js
+nga-mobile/nav-debug.js
+nga-mobile/title-debug.js
+nga-mobile/vidframes.js
+nga-mobile/view-ico.js
+nga-mobile/make-ico.js
+nga-mobile/render-icons.js
+nga-mobile/gen_splash.py
+nga-mobile/extract_apk_icons.js
+nga-mobile/extract_apk_icons.py
+nga-mobile/nga_acct*.html
+nga-mobile/nga_login_probe.html
+nga-mobile/dom-dbg.html
+nga-desktop/run*-verify.js
+nga-desktop/wx-*.js
+nga-desktop/dev-check.js
+nga-desktop/b-verify.js
+nga-desktop/btn-opt-*.js
+nga-desktop/harness-*.js
+nga-desktop/ios-preview.js
+nga-desktop/main-ui-shot.js
+nga-desktop/pilot-verify.js
+nga-desktop/gen-icons.js
+nga-desktop/_gen-mobile-icons.js
+nga-desktop/tmp-*.js
+
+# ===== asar 解包残留（与 src/ 重复）=====
+nga-desktop/forward.js
+nga-desktop/main.js
+nga-desktop/preload.js
+nga-desktop/renderer.js
+nga-desktop/index.html
+nga-desktop/style.css
+
+# ===== 内部文档与临时文件 =====
+需求模板.md
+RULES-禁区清单.md
+nga_commonui.js
+t.json
+.workbuddy/
+.DS_Store
+Thumbs.db
+
+# ===== 本地构建工具（不进公开仓库）=====
+tools/

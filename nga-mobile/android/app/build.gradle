@@ -1,0 +1,71 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace "com.ngalive.mobile"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.ngalive.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1105
+        versionName "1.1.5"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    /* 固定签名：工程内 keys/ngalive.jks（由本机 debug keystore 复制而来）
+       每次打包签名一致 → 手机上直接覆盖安装，不用先卸载旧版
+       注意：该证书不入库（见 .gitignore）。clone 仓库后若没有这个文件，
+       签名配置会自动跳过，仍可正常编译出未签名包。密码可用环境变量覆盖。 */
+    signingConfigs {
+        mobile {
+            storeFile file("../keys/ngalive.jks")
+            storePassword System.getenv("NAVE_KS_PASS") ?: "android"
+            keyAlias System.getenv("NAVE_KS_ALIAS") ?: "androiddebugkey"
+            keyPassword System.getenv("NAVE_KS_PASS") ?: "android"
+        }
+    }
+    def hasSigningKey = file("../keys/ngalive.jks").exists()
+    buildTypes {
+        debug {
+            if (hasSigningKey) { signingConfig signingConfigs.mobile }
+        }
+        release {
+            minifyEnabled false
+            if (hasSigningKey) { signingConfig signingConfigs.mobile }
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

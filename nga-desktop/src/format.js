@@ -1,0 +1,347 @@
+/* 解析/格式化模块 —— v1.0.8 A试点自 renderer.js 搬入，逐字原样 */
+
+function fmtTime(ts) {
+  if (!ts) return '';
+  // 兼容：Unix 秒 / 毫秒 / "2026-12-02 17:04" 字符串（截断数据里常见），避免出现 NaN-NaN-NaN
+  let sec = Number(ts);
+  if (!isFinite(sec)) {
+    const m = String(ts).match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})/);
+    if (!m) return '';
+    sec = Math.floor(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() / 1000);
+  } else if (sec > 1e12) {
+    sec = Math.floor(sec / 1000);
+  }
+  const d = new Date(sec * 1000);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const hm = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.getFullYear() === now.getFullYear() ? hm : `${d.getFullYear()}-${hm}`;
+}
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function decodeLite(s) {
+  return String(s == null ? '' : s).replace(/&(amp|lt|gt|quot|apos|nbsp|#0*\d{1,7}|#[xX][0-9a-fA-F]{1,6});/g, (m, g) => {
+    if (g === 'amp') return '&';
+    if (g === 'lt') return '<';
+    if (g === 'gt') return '>';
+    if (g === 'quot') return '"';
+    if (g === 'apos') return "'";
+    if (g === 'nbsp') return ' ';
+    const code = (g[1] === 'x' || g[1] === 'X') ? parseInt(g.slice(2), 16) : parseInt(g.slice(1), 10);
+    if (!code || code > 0x10ffff) return m;
+    try { return String.fromCodePoint(code); } catch (e) { return m; }
+  });
+}
+
+function fmtSubject(s) {
+  const str = esc(decodeLite(s || '(无标题)'));
+  return str.replace(/^\[([^\[\]]{1,24})\]/, '<span class="title-tag">[$1]</span>');
+}
+
+function anonyName(hex) {
+  try {
+    const v = (x) => parseInt(x, 16);
+    let s = '';
+    s += ANONY_T1.charAt(v('0x0' + hex.charAt(0)));
+    s += ANONY_T2.charAt(v('0x' + hex.substr(1, 2)));
+    s += ANONY_T2.charAt(v('0x' + hex.substr(3, 2)));
+    s += ANONY_T1.charAt(v('0x0' + hex.charAt(6)));
+    s += ANONY_T2.charAt(v('0x' + hex.substr(7, 2)));
+    s += ANONY_T2.charAt(v('0x' + hex.substr(9, 2)));
+    return s;
+  } catch (e) { return ''; }
+}
+
+function prettyName(n) {
+  const s = String(n == null ? '' : n);
+  /* NGA 匿名楼层实际写作 #anony_<hash>（带前导 #），以前只认不带 # 的，
+   * 导致整串哈希被当成昵称原样显示成「乱码」。两种写法都转成中文匿名昵称 */
+  const m = s.match(/^#?anony_([0-9a-f]{16,})$/i);
+  if (m) return anonyName(m[1]) || '匿名用户';
+  return s;
+}
+
+function imgHtml(src) {
+  if (fishOn('imgPh')) {
+    return `<span class="img-ph" data-imgsrc="${esc(src)}" title="点击查看图片">【图片】</span>`;
+  }
+  return `<img class="nga-img" src="${esc(src)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
+}
+
+function lastSafeCut(s) {
+  let inStr = false, esc = false, last = -1;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '}' || ch === ']') last = i + 1;
+  }
+  return last;
+}
+
+function tryRepairJson(s) {
+  if (!s || !s.startsWith('{')) return null;
+  const closeTail = (t) => {
+    // 补齐被截断的括号（字符串外统计）
+    const stack = [];
+    let inStr = false, esc = false;
+    for (const ch of t) {
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === '{' || ch === '[') stack.push(ch);
+      else if (ch === '}' || ch === ']') stack.pop();
+    }
+    while (stack.length) t += stack.pop() === '{' ? '}' : ']';
+    return t;
+  };
+  const tidy = (t) => t.replace(/,\s*$/, '').replace(/"[^"]*"\s*:\s*$/, '').replace(/,\s*$/, '');
+  const attempt = (t) => {
+    try {
+      const j = JSON.parse(closeTail(t));
+      return j && (j.data || j.error) ? j : null;
+    } catch (e) { return null; }
+  };
+  // 1) 优先在最后一个完整值处截断（保留所有完整楼层，丢弃残缺楼层）
+  const cut = lastSafeCut(s);
+  if (cut > 0) {
+    const r = attempt(tidy(s.slice(0, cut)));
+    if (r) return r;
+  }
+  // 2) 退化：按最后一个未闭合字符串截断
+  let inStr = false, esc = false, qStart = -1;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; qStart = i; }
+  }
+  let t = (inStr && qStart >= 0) ? s.slice(0, qStart) : s;
+  t = tidy(t);
+  const r1 = attempt(t);
+  if (r1) return r1;
+  const base = t;
+  for (let i = 1; i <= 300; i++) {
+    const r = attempt(tidy(base.slice(0, base.length - i)));
+    if (r) return r;
+  }
+  return null;
+}
+
+function smileFile(group, name) {
+  const S = window.NGA_SMILES || {};
+  const g = S[group];
+  if (g && g.map && g.map[name]) return g.map[name];
+  return null;
+}
+
+function smileHtml(group, name) {
+  // 问题7：隐藏表情包时用文字表达代替（如 [笑]）
+  if (fishOn('noSmile')) return `<span class="nga-smile-txt">[${esc(name)}]</span>`;
+  const f = smileFile(group, name);
+  if (f) return `<img class="nga-smile" src="${SMILE_BASE}${f}" referrerpolicy="no-referrer" loading="lazy">`;
+  return null;
+}
+
+function stripNgaThumb(u) {
+  let s = String(u == null ? '' : u).replace(/\\/g, '/').trim();
+  const isNga = /^\.?\//.test(s) || /^(?:https?:)?\/\/(?:[^/]+\.)?nga\.cn\//i.test(s);
+  if (!isNga) return s;
+  return s
+    .replace(/\.(medium|thumb|small|big)\.(jpg|jpeg|png|gif|webp)(?=$|[?#])/i, '')
+    .replace(/\.\d+x\d+\.(jpg|jpeg|png|gif|webp)(?=$|[?#])/i, '');
+}
+
+function absImg(u, keepThumb) {
+  /* keepThumb：官方图片逻辑模式下保留发帖人选的缩略图后缀（.medium.jpg 等），
+   * 按官方网页的方式显示；外链图片本就不受 stripNgaThumb 影响 */
+  let src = keepThumb ? String(u == null ? '' : u).replace(/\\/g, '/').trim() : stripNgaThumb(u);
+  if (/^https?:\/\//i.test(src)) return src;
+  src = src.replace(/^\.\//, '').replace(/^\/+/, '');
+  return 'https://img.nga.cn/attachments/' + src;
+}
+
+function extractUbb(el) {
+  if (!el) return '';
+  let s = el.innerHTML
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<[^>]+>/g, '');
+  return decodeEntities(s);
+}
+
+function videoHtml(src) {
+  return `<video class="nga-video" controls preload="none" playsinline src="${esc(src)}"></video>` +
+    `<a class="video-fallback" data-href="${esc(src)}" href="javascript:void 0">▶ 视频播不了？用浏览器打开</a>`;
+}
+
+function convertNGA(raw) {
+  if (raw == null) return '';
+  let t = String(raw);
+  t = t.replace(/<script[\s\S]*?<\/script>/gi, '')
+       .replace(/<style[\s\S]*?<\/style>/gi, '')
+       .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+  t = t.replace(/<br\s*\/?>/gi, '\x00BR\x00');
+  t = t.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  t = t.replace(/\x00BR\x00/g, '<br>');
+  t = t.replace(/&amp;(gt|lt|quot|#\d+|#x[0-9a-f]+|nbsp);/gi, '&$1;');
+  // 引用回复头（带 pid，可跳转）：兼容 [pid=X] 与 [pid=X,Y,Z]；
+  // 真实写法是 [b]Reply to [pid=…]Reply[/pid] Post by [uid=…]名[/uid] (时间)[/b]，
+  // 前面的 [b]Reply to 和 pid 里的 Reply 都必须吃掉，否则正文会残留一股 "Reply to"
+  t = t.replace(/(?:\[b\]\s*)?(?:Reply\s*to\s*|Reply\s*)?\[pid=(\d+)(?:,(\d+))?(?:,(\d+))?[^\]]*\]\s*(?:Reply(?:\s*to)?|引用)?\s*\[\/pid\]\s*(?:\[b\])?\s*(?:Reply\s*(?:to\s*)?)?Post\s*by\s*\[uid=(\d+)\]([\s\S]*?)\[\/uid\]\s*\(([^)]*)\)\s*:?\s*(?:\[\/b\])?(?:<br>\s*)*/gi,
+    (m, pid, rtid, rlou, uid, name, date) => {
+      // [pid=X,tid,lou]：第三段是楼层号，第二段是主题 tid → 可精确跳到引用楼层
+      /* 无论有没有 tid 都带上被回复楼层的 pid —— 补预览、点「跳到该楼层」都靠它；
+         原来只有无 tid 分支才输出 data-qpid，导致带 tid 的回复头拿不到被回复楼层。 */
+      const attr = ` data-qpid="${pid}"` + (rtid ? ` data-rtid="${rtid}" data-rlou="${rlou || 0}"` : '') + ` data-ruid="${uid}"`;
+      return `<span class="q-who${rtid ? ' q-ref' : ''}"${attr}>回复 <b>${name}</b><span class="q-time">${date}</span><span class="q-jump">↗ 跳到该楼层</span></span>`;
+    });
+  // 引用楼层头：[tid=123]Topic[/tid] [b]Post by [uid=..]name[/uid] (时间)[/b]  → 可跳转引用头（合并为一行）
+  t = t.replace(/(?:\[b\]\s*)?(?:Reply\s*to\s*)?\[tid=(\d+)\](?:Topic|主题)\[\/tid\]\s*(?:\[b\])?\s*(?:Reply\s*(?:to\s*)?)?Post\s*by\s*\[uid=(\d+)\]([\s\S]*?)\[\/uid\]\s*\(([^)]*)\)\s*:?\s*(?:\[\/b\])?(?:<br>\s*)*/gi,
+    (m, tid, uid, name, date) =>
+      `<span class="q-who q-ref" data-rtid="${tid}" data-ruid="${uid}">引用 <b>${name}</b><span class="q-time">${date}</span><span class="q-jump">↗ 跳转楼层</span></span>`);
+  t = t.replace(/\[tid=(\d+)\](?:Topic|主题)\[\/tid\]/gi, (m, tid) =>
+    `<span class="q-who q-ref" data-rtid="${tid}">引用主题<span class="q-jump">↗ 跳转楼层</span></span>`);
+  // @用户
+  t = t.replace(/\[uid=\d+\]([\s\S]*?)\[\/uid\]/gi, (m, n) => `<span class="nga-at">@${n}</span>`);
+  // 引用块（嵌套展开）
+  // 收紧引用标记前后的换行/空行，避免引用块与正文之间出现大片空白
+  t = t.replace(/\[\/(quote|reply)\]\s*(?:<br>\s*)+/gi, '[/$1]');
+  t = t.replace(/(?:<br>\s*)+\s*\[(quote|reply)([=\]])/gi, '[$1$2');
+  t = t.replace(/\s*(?:<br>\s*)+\s*\[\/(quote|reply)\]/gi, '[/$1]');
+  for (let i = 0; i < 6; i++) {
+    t = t.replace(/\[quote=([^\]]*)\]((?:(?!\[quote|\[\/quote\])[\s\S])*)\[\/quote\]/gi,
+      (m, head, body) => `<span class="nga-quote"><span class="q-head">引用 ${head.split(',')[0] || ''}</span>${body.replace(/^(?:\s|<br>)+/, '').replace(/(?:\s|<br>)+$/, '')}</span>`);
+    t = t.replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, (m, body) => {
+      body = body.replace(/^(?:\s|<br>)+/, '').replace(/(?:\s|<br>)+$/, '');
+      // q-who 已含「引用 xxx」信息，直接合并进同一行，不再单独生成 q-head
+      if (/<span class="q-who/.test(body)) return `<span class="nga-quote">${body}</span>`;
+      return `<span class="nga-quote"><span class="q-head">引用</span>${body}</span>`;
+    });
+    t = t.replace(/\[reply\]([\s\S]*?)\[\/reply\]/gi,
+      '<span class="nga-quote"><span class="q-head">回复</span>$1</span>');
+    if (!/\[quote|\[reply/.test(t)) break;
+  }
+  t = t.replace(/\[collapse(?:=[^\]]*)?\]([\s\S]*?)\[\/collapse\]/gi,
+    '<details class="nga-collapse"><summary>展开折叠内容</summary>$1</details>');
+  // NGA 官方表情图：[s:组:名字] / [s:名字]
+  t = t.replace(/\[s:([a-z0-9]+):([^\]\[\s]{1,24})\]/gi, (m, g, n) =>
+    smileHtml(g.toLowerCase(), n.trim()) || EMOJI[n.trim()] || '🙂');
+  t = t.replace(/\[s:([^\]:\[\]]{1,24})\]/gi, (m, n) => {
+    n = n.trim();
+    for (const g in (window.NGA_SMILES || {})) {
+      const h = smileHtml(g, n);
+      if (h) return h;
+    }
+    return EMOJI[n] || '🙂';
+  });
+  /* 有些楼层直接写 [哭1]、[doge] 这种省掉 s: 的老写法：只认表情表里有的名字，其余原样保留 */
+  t = t.replace(/\[([^\s\[\]<>]{1,10})\]/g, (m, n) => EMOJI[n] || m);
+  t = t.replace(/\[img(?:=[^\]]*)?\](.*?)\[\/img\]/gi, (m, u) => {
+    const src = absImg(u.trim(), settings.imgLogic === 'official');
+    if (VIDEO_RE.test(src)) return videoHtml(src); // 少数视频被包在 [img] 里
+    return imgHtml(src);
+  });
+  t = t.replace(/(^|[\s>(])((?:https?:\/\/)[^\s<>()\u4e00-\u9fff]+(?:\.(?:png|jpe?g|gif|webp))(?:\?[^\s<>()\u4e00-\u9fff]*)?)/gi,
+    (m, p, u) => `${p}${imgHtml(u)}`);
+  // 视频：[flash=video]path.mp4[/flash] / [video]…[/video] / 裸 mp4 路径
+  t = t.replace(/\[flash(?:=[^\]]*)?\]([\s\S]*?)\[\/flash\]/gi, (m, inner) => {
+    const raw = String(inner).replace(/(?:<br>|\s)+/gi, '').trim();
+    if (!raw) return '';
+    if (VIDEO_RE.test(raw)) return videoHtml(absImg(raw));
+    return '';
+  });
+  t = t.replace(/\[video(?:=[^\]]*)?\]([\s\S]*?)\[\/video\]/gi, (m, inner) => {
+    const raw = String(inner).replace(/(?:<br>|\s)+/gi, '').trim();
+    if (VIDEO_RE.test(raw)) return videoHtml(absImg(raw));
+    return '';
+  });
+  t = t.replace(/(^|[\s>(])((?:\.\/|\/)?[^\s<>"'<>]+\.(?:mp4|m4v|webm)(?:[?#][^\s<>"']*)?)/gi,
+    (m, p, u) => `${p}${videoHtml(absImg(u))}`);
+  t = inlineTags(t);
+  // 兜底：NGA 历史帖里常有写错/不配对的 BBCode（如 [b] 与 [/b] 被引用头吃掉），
+  // 再跑一遍行内标签，最后把剩下的已知标签全部抹掉，保证正文里不会露出 [xxx] 原文
+  t = inlineTags(t);
+  t = t.replace(/\[\/?(?:b|i|u|del|s|color|size|font|align|center|left|right|quote|reply|collapse|url|img|flash|video|list|td|tr|table|pid|uid|tid|h|code|indent|album|br|hr|sup|sub|tt|pre)(?:=[^\]]{0,300})?\]/gi, '');
+  t = t.replace(/\[\*\]/g, '· ');
+  t = t.replace(/\[s:[^\]\[]{0,40}\]/gi, '');
+  // 收敛连续空行：3 个及以上 <br> 收敛为 2 个（最多保留一个空行，间距适中）
+  t = t.replace(/(?:<br>\s*){3,}/gi, '<br><br>');
+  return t;
+}
+
+function ngaAbsUrl(u) {
+  const href = String(u || '').replace(/<br\s*\/?>/gi, '').trim();
+  if (!href) return '';
+  if (/^(?:https?:)?\/\//i.test(href)) return href.replace(/^\/\//, 'https://');
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return '';   // javascript: 等一律拒绝
+  return 'https://bbs.nga.cn' + (href.startsWith('/') ? '' : '/') + href;
+}
+
+function inlineTags(t) {
+  t = t.replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (m, u, x) => {
+    const href = ngaAbsUrl(u);
+    if (!href) return x || '';
+    return `<a class="nga-link" data-href="${esc(href)}" href="javascript:void 0">${x || esc(href)}</a>`;
+  });
+  t = t.replace(/\[url\]\s*([^\[\]\s]+)\s*\[\/url\]/gi, (m, u) => {
+    const href = ngaAbsUrl(u);
+    return href ? `<a class="nga-link" data-href="${esc(href)}" href="javascript:void 0">${esc(href)}</a>` : '';
+  });
+  t = t.replace(/\[color=([#a-zA-Z0-9]+)\]([\s\S]*?)\[\/color\]/gi, (m, c, body) => {
+    // NGA 的 bg* 是背景色写法（bgdarkblue 等），这里按文字色近似处理
+    const name = /^bg([a-z]+)$/i.test(c) ? c.slice(2) : c;
+    return /^#[0-9a-f]{3,8}$/i.test(name) || /^[a-z]{3,20}$/i.test(name)
+      ? `<span style="color:${name}">${body}</span>` : body;
+  });
+  // 字号：NGA 用户常写 [size=120%]（相对字号，跟随设置里的正文字号缩放），
+  // 也有 [size=150%] / [size=14px] / [size=3] 等写法，统一换算
+  t = t.replace(/\[size=([\d.]+)\s*(%|px|em|pt|rem)?\]([\s\S]*?)\[\/size\]/gi, (m, v, unit, body) => {
+    const n = parseFloat(v);
+    if (!isFinite(n) || n <= 0) return body;
+    const u = (unit || '').toLowerCase();
+    let css;
+    if (u === '%') css = (Math.min(n, 300) / 100).toFixed(2) + 'em';
+    else if (u === 'em' || u === 'rem') css = Math.min(n, 3) + 'em';
+    else if (u === 'pt') css = Math.min(n, 40) + 'pt';
+    else css = Math.min(n, 48) + 'px';   // px 或纯数字
+    return `<span style="font-size:${css}">${body}</span>`;
+  });
+  t = t.replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '<b>$1</b>');
+  t = t.replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '<i>$1</i>');
+  t = t.replace(/\[u\]([\s\S]*?)\[\/u\]/gi, '<u>$1</u>');
+  t = t.replace(/\[del\]([\s\S]*?)\[\/del\]/gi, '<del>$1</del>');
+  t = t.replace(/\[align=(left|center|right)\]([\s\S]*?)\[\/align\]/gi, '<div style="text-align:$1">$2</div>');
+  return t;
+}
+
+function walkFindNick(o, depth = 0) {
+  let nick = '';
+  (function rec(x, d) {
+    if (!x || typeof x !== 'object' || d > 5 || nick) return;
+    if (Array.isArray(x)) { x.forEach(v => rec(v, d + 1)); return; }
+    if (x.nickname) nick = x.nickname;
+    else if (x.username) nick = x.username;
+    if (!nick) Object.values(x).forEach(v => rec(v, d + 1));
+  })(o, depth);
+  return nick;
+}

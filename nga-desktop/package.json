@@ -1,0 +1,42 @@
+{
+  "name": "angalia-desktop",
+  "version": "1.0.29",
+  "description": "Navega Desktop — 第三方 NGA 桌面阅读器（非官方，个人自用）",
+  "main": "src/main.js",
+  "author": "Navega 开发者",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.angalia.desktop",
+    "productName": "Navega Desktop",
+    "compression": "maximum",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Navega Desktop.exe"
+    }
+  }
+}

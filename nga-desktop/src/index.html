@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Navega Desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 系统标题栏（自绘）：窗口控制 + 网络状态/延迟 + 功能按钮。
+       移到这一行的原因：用户要求按钮和「最小化/最大化/关闭」在同一行，
+       系统原生标题栏网页渲染不进去，故窗口 frame:false 自绘。 -->
+  <div class="sys-titlebar">
+    <div class="st-drag"></div>
+    <div class="st-right">
+      <!-- 顺序（用户指定）：搜索框、全部板块、我的发言、历史、消息、设置、延迟、老板键 -->
+      <div class="tb-search-wrap">
+        <input id="searchTop" class="tb-search-input" type="text" placeholder="搜索帖子 / 帖子链接直达" autocomplete="off" title="输入关键词回车搜索；粘贴帖子链接可直接打开；点这里展开搜索设置">
+        <div class="search-panel hidden" id="searchPanel">
+          <div class="sp-row">
+            <label class="scope-opt"><input type="radio" name="searchScope" value="global" checked>全部</label>
+            <label class="scope-opt"><input type="radio" name="searchScope" value="current">当前板块</label>
+            <label class="scope-opt"><input type="radio" name="searchScope" value="board">指定板块</label>
+            <select id="searchBoardSel" class="board-sel hidden"></select>
+          </div>
+          <div class="sp-hist-head">
+            <span>🕘 搜索历史</span>
+            <button class="sp-clear hidden" id="searchHistClear" title="清空全部搜索历史">清空全部</button>
+          </div>
+          <div class="search-hist" id="searchHistory"></div>
+          <div class="sp-foot">
+            <span class="sp-tip">回车直接搜索 · Esc 关闭</span>
+            <button class="tool-btn tool-main" id="searchGoBtn">搜索</button>
+          </div>
+        </div>
+      </div>
+      <button id="allBoardsBtn" class="tb-btn tb-primary" title="搜索并收藏全部板块"><svg class="tb-ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.4" y="1.4" width="5.8" height="5.8" rx="1.5"/><rect x="8.8" y="1.4" width="5.8" height="5.8" rx="1.5"/><rect x="1.4" y="8.8" width="5.8" height="5.8" rx="1.5"/><rect x="8.8" y="8.8" width="5.8" height="5.8" rx="1.5"/></svg>全部板块</button>
+      <button class="st-fn" id="stPostsBtn" title="我的发言"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h11v11h-11z M5.5 6h5 M5.5 9h3.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>我的发言</button>
+      <button class="st-fn" id="stHistoryBtn" title="浏览历史"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.8a5.2 5.2 0 1 0 .01 0z M8 5v3.2l2.4 1.4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>历史</button>
+      <button id="msgBtn" class="tb-btn tb-msg" title="消息：帖子通知 / 私信 / 系统通知"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>消息<span class="tb-dot hidden" id="msgDot"></span></button>
+      <button class="st-fn" id="stSettingsBtn" title="设置"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.2a2.8 2.8 0 1 0 .01 0z M8 1.6v1.8 M8 12.6v1.8 M1.6 8h1.8 M12.6 8h1.8 M3.5 3.5l1.3 1.3 M11.2 11.2l1.3 1.3 M12.5 3.5l-1.3 1.3 M4.8 11.2l-1.3 1.3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>设置</button>
+      <!-- 网络延迟 + 状态：点一下可立即重新测速 -->
+      <button class="net-badge" id="netBadge" title="点击立即重新测速">
+        <span class="net-dot" id="netDot"></span>
+        <span class="net-ms" id="netMs">— ms</span>
+        <span class="net-level" id="netLevel">检测中</span>
+      </button>
+      <button id="bossBtn" class="tb-btn" title="老板键：一键隐藏到托盘（托盘图标跟随当前皮肤）"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7.5h7v5h-7z M6 7.5V5.8a2 2 0 0 1 4 0v1.7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+      <span class="st-sep"></span>
+      <div class="win-btns">
+        <!-- Chrome/Win11 风格细线图标：最小化一条横线、最大化方框、关闭细 X -->
+        <button class="win-btn" id="winMinBtn" title="最小化"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor" stroke-width="1" fill="none"/></svg></button>
+        <button class="win-btn" id="winMaxBtn" title="最大化 / 还原"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1" fill="none"/></svg></button>
+        <button class="win-btn win-close" id="winCloseBtn" title="关闭"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" stroke="currentColor" stroke-width="1" fill="none"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 标题栏：Logo + 标签页/功能区 + 账号 -->
+  <header class="titlebar">
+    <div class="tb-left">
+      <div class="tb-logo">Navega Desktop</div>
+    </div>
+    <!-- 伪装皮肤的功能区（WPS 伪装皮肤时显示） -->
+    <div class="ribbon-tabs" id="ribbonTabs">
+      <span class="rt">文件</span><span class="rt rt-on">开始</span><span class="rt">插入</span><span class="rt">绘图</span><span class="rt">公式</span><span class="rt">数据</span><span class="rt">审阅</span><span class="rt">视图</span><span class="rt">帮助</span>
+    </div>
+    <div class="tab-scroll-wrap">
+      <button class="tab-scroll-btn" id="tabScrollLeft" title="标签栏左移">‹</button>
+      <div class="title-tabs" id="titleTabs"></div>
+      <button class="tab-scroll-btn" id="tabScrollRight" title="标签栏右移">›</button>
+    </div>
+    <div class="tb-right">
+      <span id="tbUser" class="tb-user hidden" title="账号管理"></span>
+    </div>
+  </header>
+
+  <!-- 伪装皮肤的公式栏（WPS 伪装皮肤时显示） -->
+  <div class="fx-bar" id="fxBar">
+    <span class="fx-icon">fx</span>
+    <span class="fx-content" id="fxContent">请选择板块</span>
+  </div>
+
+  <div class="layout">
+    <!-- 左：帖子列表 -->
+    <section class="col col-threads">
+      <div class="col-head">
+        <img id="boardIcon" class="head-icon hidden" referrerpolicy="no-referrer">
+        <span id="boardTitle">请选择板块</span>
+        <button id="refreshBtn" class="head-refresh" title="刷新当前板块 / 帖子（快捷键 F5）">⟳</button>
+        <span class="head-hint">
+          <span id="threadCount"></span>
+          <a class="head-link" id="newTopicBtn" title="在当前板块发新帖">发帖</a>
+          <a class="head-link" id="topListBtn" title="查看置顶帖子">置顶</a>
+          <a class="head-link" id="subListBtn" title="查看子板块">子板块</a>
+        </span>
+      </div>
+      <!-- 网格伪装的列头（WPS 伪装皮肤时显示） -->
+      <div class="grid-head" id="gridHead"><span class="g-corner"></span><span class="g-col">A</span><span class="g-col g-wide">B</span><span class="g-col">C</span></div>
+      <div id="threadList" class="thread-list">
+        <div class="placeholder" id="threadPlaceholder">↑ 点击上方标签选择板块</div>
+      </div>
+      <div id="leftSearchView" class="left-special hidden"></div>
+      <div id="leftPostsView" class="left-special hidden"></div>
+      <div class="list-pager" id="threadPager">
+        <button id="tpPrev">上一页</button>
+        <span id="tpInfo">-</span>
+        <button id="tpNext">下一页</button>
+      </div>
+    </section>
+
+    <!-- 右：帖子内容 -->
+    <section class="col col-content" id="contentPane">
+      <div class="placeholder" id="contentPlaceholder">选择一个帖子，内容将在此显示</div>
+    </section>
+  </div>
+
+  <!-- 伪装皮肤的假状态栏（WPS 伪装皮肤 + 摸鱼状态栏开启时显示） -->
+  <div class="status-bar" id="statusBar">
+    <span class="st-mode">就绪</span>
+    <span class="st-sep"></span>
+    <span class="st-stat">求和:<b id="stSum">=</b></span>
+    <span class="st-stat">平均值:<b id="stAvg">0</b></span>
+    <span class="st-stat">计数:<b id="stCount">0</b></span>
+    <span class="st-flex"></span>
+    <span class="st-zoom">100%</span>
+  </div>
+
+  <!-- 伪装皮肤的底部工作表标签（WPS 伪装皮肤时显示） -->
+  <div class="sheet-bar" id="sheetBar">
+    <div class="sheet-tabs" id="sheetTabs"></div>
+    <button class="sheet-add" id="sheetAddBtn" title="添加板块（新建工作表）">＋</button>
+  </div>
+
+  <!-- 账号菜单 -->
+  <div class="ctx-menu hidden" id="userMenu">
+    <div class="ctx-user" id="userMenuHead">账号</div>
+    <div class="ctx-item" data-act="big">标记当前为大号</div>
+    <div class="ctx-item" data-act="small">标记当前为小号</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item ctx-switch" data-act="switch">切换账号</div>
+    <div class="ctx-item" data-act="relogin">重新登录（验证码）</div>
+    <div class="ctx-item ctx-danger" data-act="logout">退出登录</div>
+  </div>
+  <!-- 切换账号的二级菜单 -->
+  <div class="ctx-menu hidden" id="switchMenu"></div>
+
+  <!-- 标签页右键菜单 -->
+  <div class="ctx-menu hidden" id="tabMenu">
+    <div class="ctx-item" data-act="close">关闭标签（本次隐藏）</div>
+    <div class="ctx-item ctx-danger" data-act="unfav">移除收藏</div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" data-act="restore">恢复被隐藏的标签</div>
+  </div>
+
+  <!-- 主题化确认框（跟随皮肤配色） -->
+  <div class="modal-mask hidden" id="confirmModal" style="z-index:220">
+    <div class="confirm-panel">
+      <div class="confirm-msg" id="confirmMsg"></div>
+      <div class="confirm-btns">
+        <button class="tool-btn" id="confirmCancel">取消</button>
+        <button class="tool-btn tool-main" id="confirmOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 用户资料浮窗 -->
+  <div class="prof-mask hidden" id="profileMask">
+    <div class="prof-panel">
+      <div class="prof-bar">
+        <div class="prof-info">
+          <img id="profAvatar" class="prof-avatar" referrerpolicy="no-referrer">
+          <div class="prof-id">
+            <div class="prof-name" id="profName">用户</div>
+            <div class="prof-uid" id="profUid"></div>
+            <div class="prof-loc" id="profLoc"></div>
+            <div class="prof-tags" id="profTags"></div>
+          </div>
+        </div>
+        <div class="prof-tools">
+          <div class="prof-row">
+            <input id="profTagInput" type="text" placeholder="输入标签，多个用逗号/空格分隔">
+            <button class="tool-btn tool-main" id="profTagAddBtn" title="确认打标签">确认打标签</button>
+          </div>
+          <div class="prof-row">
+            <button class="tool-btn prof-pm-btn" id="profPmBtn" title="给该用户发送私信">✉ 发私信</button>
+          </div>
+        </div>
+        <button class="modal-close prof-close" id="profCloseBtn" title="关闭">×</button>
+      </div>
+      <div class="prof-tabs" id="profTabs">
+        <button class="prof-tab active" data-tab="info">资料</button>
+        <button class="prof-tab" data-tab="topics">发帖记录</button>
+        <button class="prof-tab" data-tab="replies">回复记录</button>
+        <input id="profSearch" type="text" placeholder="在记录中搜索关键词…">
+      </div>
+      <div class="prof-web-wrap" id="profPaneInfo">
+        <webview id="profWebview" class="prof-webview" partition="persist:nga"></webview>
+      </div>
+      <div class="prof-list hidden" id="profPaneTopics"></div>
+      <div class="prof-list hidden" id="profPaneReplies"></div>
+    </div>
+  </div>
+
+  <!-- 全部板块 + 收藏板块（左右双栏） -->
+  <div class="modal-mask hidden" id="boardModal">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">板块管理</div>
+          <div class="modal-sub">左侧：全部板块（点击收藏） · 右侧：我的收藏（按住拖动排序）</div>
+        </div>
+        <button class="modal-close" id="modalCloseBtn">×</button>
+      </div>
+      <div class="board-columns">
+        <div class="board-col">
+          <div class="board-col-head">全部板块</div>
+          <div class="modal-tools">
+            <input id="boardSearch" type="text" placeholder="搜索板块名称或 fid，如：原神、明日方舟、650…">
+            <button id="importFavBtn" class="tool-btn" title="从 NGA 账号导入已收藏的板块">导入账号收藏</button>
+          </div>
+          <div class="modal-status" id="modalStatus">正在加载板块列表…</div>
+          <div class="modal-list" id="boardPickerList"></div>
+        </div>
+        <div class="board-col">
+          <div class="board-col-head">我的收藏（按住拖动排序）</div>
+          <div class="fav-tools">
+            <button class="tool-btn" id="favSortName">按名称排序</button>
+            <button class="tool-btn" id="favSortFid">按 fid 排序</button>
+            <button class="tool-btn" id="favReset">恢复默认</button>
+            <button class="tool-btn tool-main" id="favAddBtn">＋ 添加板块</button>
+          </div>
+          <div class="fav-list fav-list-wide" id="favList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 置顶 / 子板块弹窗 -->
+  <div class="modal-mask hidden" id="subModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="subModalTitle">置顶帖子</div>
+          <div class="modal-sub" id="subModalSub"></div>
+        </div>
+        <button class="modal-close" id="subModalCloseBtn">×</button>
+      </div>
+      <div class="modal-list" id="subModalList"></div>
+    </div>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-mask hidden" id="settingsModal">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">设置</div>
+          <div class="modal-sub">皮肤、字号、收藏板块管理与关于</div>
+        </div>
+        <button class="modal-close" id="settingsCloseBtn">×</button>
+      </div>
+      <div class="settings-body">
+        <div class="set-section">
+          <div class="set-label">软件皮肤</div>
+          <div class="theme-row theme-row-wrap">
+            <label class="theme-opt"><input type="radio" name="theme" value="wechat"><span class="theme-swatch theme-swatch-wechat"></span>微信-桌面端</label>
+            <label class="theme-opt"><input type="radio" name="theme" value="yellow"><span class="theme-swatch theme-swatch-yellow"></span>NGA黄-桌面端</label>
+            <label class="theme-opt"><input type="radio" name="theme" value="yellowfull"><span class="theme-swatch theme-swatch-yellowfull"></span>NGA黄全局-桌面端</label>
+            <label class="theme-opt"><input type="radio" name="theme" value="wps"><span class="theme-swatch theme-swatch-wps"></span>WPS伪装-桌面端</label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">字号大小（帖子与列表）<span id="fsVal" class="set-val">14px</span></div>
+          <input type="range" id="fontSizeRange" min="12" max="19" step="1">
+        </div>
+        <div class="set-section">
+          <div class="set-label">浏览选项</div>
+          <label class="check-opt"><input type="checkbox" id="previewToggle"> 左侧帖子列表显示预览图（可自行开关，开启后滚动到帖子时加载）</label>
+          <div class="set-label">预览图大小倍率<span id="pvScaleVal" class="set-val">1.0×</span></div>
+          <input type="range" id="previewScaleRange" min="0.5" max="2" step="0.1" title="列表预览图整体缩放倍率">
+        </div>
+        <div class="set-section">
+          <div class="set-label">侧栏宽度倍率（左：列表 / 右：内容 占比）<span id="sidebarScaleVal" class="set-val">1.0×</span></div>
+          <input type="range" id="sidebarScaleRange" min="0.5" max="2" step="0.1" title="左侧帖子列表的宽度倍率，1.0× 为标准宽度">
+          <div class="log-tip">1.0× 为标准宽度（400px），调大左侧列表更宽、调小右侧内容更宽，即时生效。</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">帖子图片显示倍率<span id="imgScaleVal" class="set-val">1.0×</span></div>
+          <input type="range" id="imgScaleRange" min="0.5" max="2" step="0.1" title="帖子图片显示大小倍率（原本就按原尺寸显示的图片不受影响）">
+          <div class="log-tip">原图不超过版面时就按原尺寸显示（不受倍率影响）；被版面压小的图片按此倍率放大显示。</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">图片显示逻辑</div>
+          <div class="theme-row theme-row-wrap">
+            <label class="theme-opt"><input type="radio" name="imgLogic" value="mine">我的（原图清晰）</label>
+            <label class="theme-opt"><input type="radio" name="imgLogic" value="official">官方网页（按发帖人设定）</label>
+          </div>
+          <div class="log-tip">「我的」：永远加载原图清晰显示，超高长图压缩到一屏内（当前默认）。「官方网页」：按发帖人上传时选择的尺寸显示（小图不占屏、长图全高铺开、省流量），点击图片仍可看原图。切换后当前帖子立即生效。</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">窗口与托盘</div>
+          <label class="check-opt"><input type="checkbox" id="minTrayToggle"> 最小化到托盘（点最小化/关闭窗口时缩到右下角托盘图标，不退出；托盘右键可退出）</label>
+        </div>
+        <div class="set-section">
+          <div class="set-label">消息提醒 <span class="set-fish-tip">我的帖子被回复 / 我的回帖被引用 · 私信 · 摸鱼模式下自动静音</span></div>
+          <label class="check-opt"><input type="checkbox" id="notiEnabled"> 开启消息提醒（后台每 60 秒检查一次，只读取你自己的提醒，不上传任何数据）</label>
+          <div class="theme-row theme-row-wrap noti-mode-row">
+            <label class="theme-opt"><input type="checkbox" id="notiToastChk">顶部提示条</label>
+            <label class="theme-opt"><input type="checkbox" id="notiPopupChk">右下角弹窗</label>
+          </div>
+          <div class="log-tip">两种提醒可同时勾选；都不勾选时只显示顶栏「消息」按钮上的红点。</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">每日签到 <span class="set-fish-tip">NGA 官方签到接口 · 每天 0 点重置</span></div>
+          <div class="fav-tools log-tools">
+            <button class="tool-btn" id="checkinBtn">立即签到</button>
+            <span class="set-val" id="checkinStatus">检查中…</span>
+          </div>
+          <label class="check-opt"><input type="checkbox" id="autoCheckinToggle"> 每天自动签到（首次打开软件时在后台静默完成）</label>
+          <div class="log-tip">签到结果与连续/累计天数只保存在本机；登录状态过期时签到会失败，重新登录即可。</div>
+        </div>
+        <div class="set-section set-fish">
+          <div class="set-label">摸鱼模式 <span class="set-fish-tip">窗口标题 / 图标伪装对所有皮肤可用 · 其余伪装项仅 WPS 皮肤 · 总开关=全开全关</span></div>
+          <label class="check-opt fish-master"><input type="checkbox" id="fishMaster"> <b>摸鱼总开关</b>（勾选→下方全部勾选；取消→全部取消）</label>
+          <label class="check-opt fish-master"><input type="checkbox" id="fishCustom"> <b>自定义摸鱼开关</b>（带记忆：记住你勾选的功能，关闭后再开自动恢复）</label>
+          <div class="fish-subs" id="fishSubs">
+            <label class="check-opt"><input type="checkbox" id="fishTitle"> 窗口标题假名（Alt+Tab 显示假文档名）<span class="fish-any-tip">全皮肤可用</span></label>
+            <div class="fish-title-custom"><input type="text" id="fishDocInput" maxlength="60" placeholder="自定义假标题，如：三季度报表.xlsx（留空=随机）"></div>
+            <label class="check-opt"><input type="checkbox" id="fishIcon"> 窗口 / 任务栏 / 托盘图标伪装<span class="fish-any-tip">全皮肤可用</span></label>
+            <div class="fish-icon-box" id="fishIconBox">
+              <div class="fish-icon-grid" id="fishIconGrid"></div>
+              <div class="fish-icon-foot">
+                <button class="tool-btn" id="fishIconUpload">上传自定义图标</button>
+                <input type="file" id="fishIconFile" accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon" class="hidden">
+                <span class="fish-icon-tip" id="fishIconTip">支持 PNG / JPG / ICO / WEBP，会自动裁成 256×256</span>
+                <button class="tool-btn fish-icon-clear hidden" id="fishIconClear">清除自定义</button>
+              </div>
+            </div>
+            <label class="check-opt"><input type="checkbox" id="fishMono"> 把图标改为文字图标（图片类图标替换成文字，不再花花绿绿）</label>
+            <label class="check-opt"><input type="checkbox" id="fishAlias"> 用户名脱敏（昵称随机显示为「张伟/李娜」等假名）</label>
+            <label class="check-opt"><input type="checkbox" id="fishImgPh"> 图片默认不显示（帖子图片位置变灰色占位符，点击才弹出查看）</label>
+            <label class="check-opt"><input type="checkbox" id="fishNoSmile"> 隐藏表情包（伪装皮肤下表情图不显示）</label>
+            <label class="check-opt"><input type="checkbox" id="fishHideAv"> WPS 伪装皮肤隐藏头像，摸鱼更安全</label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">桌面快捷方式 <span class="set-fish-tip">按当前假名与图标，在桌面生成一个伪装快捷方式</span></div>
+          <div class="fav-tools">
+            <button class="tool-btn" id="createShortcutBtn">创建桌面快捷方式</button>
+          </div>
+          <div class="log-tip">快捷方式名称取「窗口标题假名」，图标取当前任务栏伪装图标；未开伪装时用软件名。</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">接入点域名<span id="apiDomainVal" class="set-val">bbs.nga.cn</span></div>
+          <div class="set-api-row">
+            <input type="text" id="apiDomainInput" spellcheck="false" autocomplete="off" placeholder="https://bbs.nga.cn">
+            <button class="tool-btn" id="apiResetBtn">恢复默认</button>
+          </div>
+          <div class="log-tip">默认 https://bbs.nga.cn，一般不用改。改完需要重启软件生效；更换域名后需要重新登录。留空保存会自动还原默认。</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">配置备份</div>
+          <div class="fav-tools">
+            <button class="tool-btn" id="exportCfgBtn">导出配置备份</button>
+            <button class="tool-btn" id="importCfgBtn">导入配置备份</button>
+            <input type="file" id="importCfgFile" accept=".json,application/json" class="hidden">
+          </div>
+        </div>
+        <div class="set-section set-log">
+          <div class="set-label">运行日志 <span class="set-fish-tip">出问题时可导出诊断报告，能直接定位原因</span></div>
+          <label class="check-opt"><input type="checkbox" id="logEnabled"> 记录运行日志（只存在本机，不会上传任何服务器）</label>
+          <div class="fav-tools log-tools">
+            <select id="logLevelSel" class="board-sel" title="日志详细程度">
+              <option value="error">仅错误</option>
+              <option value="warn">警告及以上</option>
+              <option value="info">常规（推荐）</option>
+              <option value="debug">详细（排查问题）</option>
+            </select>
+            <button class="tool-btn" id="logOpenDirBtn">打开日志目录</button>
+            <button class="tool-btn" id="logExportBtn">导出诊断报告</button>
+          </div>
+          <div class="log-tip" id="logPathTip">日志按天保存在本机：单个文件最大 2MB 自动滚动，保留最近 7 天，整个目录不超过 20MB（超出会自动删最旧的）</div>
+        </div>
+        <div class="set-section">
+          <div class="set-label">帮助与关于</div>
+          <div class="fav-tools">
+            <button class="tool-btn" id="helpBtn">功能帮助</button>
+            <button class="tool-btn" id="aboutBtn">关于本软件</button>
+          </div>
+          <div class="repo-row">
+            <span class="repo-label">开源仓库</span>
+            <button class="repo-box" id="repoCopyBtn" title="点击复制">https://github.com/AngaliaD/navega</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 浏览历史弹窗 -->
+  <div class="modal-mask hidden" id="historyModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">浏览历史</div>
+          <div class="modal-sub">最近打开过的帖子（保存在本机）</div>
+        </div>
+        <button class="modal-close" id="historyCloseBtn">×</button>
+      </div>
+      <div class="modal-tools">
+        <button class="tool-btn" id="historyClearBtn">清空历史</button>
+        <span class="modal-status" id="historyStatus" style="padding:0"></span>
+      </div>
+      <div class="modal-list" id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- 我的发帖 / 回复记录 -->
+  <div class="modal-mask hidden" id="myPostsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">我的发言</div>
+          <div class="modal-sub">历史发帖与回复记录（需要登录，最多加载若干页）</div>
+        </div>
+        <button class="modal-close" id="myPostsCloseBtn">×</button>
+      </div>
+      <div class="prof-tabs">
+        <button class="prof-tab active" data-kind="topic">我的发帖</button>
+        <button class="prof-tab" data-kind="reply">我的回复</button>
+        <input id="myPostsSearch" type="text" placeholder="搜索标题或正文…">
+        <button class="tool-btn" id="myPostsMoreBtn">加载更多</button>
+      </div>
+      <div class="modal-status" id="myPostsStatus"></div>
+      <div class="modal-list" id="myPostsList"></div>
+    </div>
+  </div>
+
+  <!-- 消息中心：帖子通知 / 私信 / 系统通知 -->
+  <div class="modal-mask hidden" id="msgModal">
+    <div class="modal msg-modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">消息</div>
+          <div class="modal-sub">我的帖子被回复 / 被引用 · 私信收发 · 系统通知</div>
+        </div>
+        <button class="modal-close" id="msgCloseBtn">×</button>
+      </div>
+      <div class="msg-tabs" id="msgTabs">
+        <button class="msg-tab active" data-tab="reply">帖子通知<b class="msg-badge hidden" id="badgeReply">0</b></button>
+        <button class="msg-tab" data-tab="pm">私信<b class="msg-badge hidden" id="badgePm">0</b></button>
+        <button class="msg-tab" data-tab="sys">系统通知</button>
+        <span class="msg-flex"></span>
+        <button class="tool-btn" id="msgReadAllBtn" title="把所有消息标记为已读">全部已读</button>
+        <button class="tool-btn" id="msgRefreshBtn" title="重新拉取消息">刷新</button>
+      </div>
+      <div class="msg-body">
+        <!-- 私信会话列表 -->
+        <div class="msg-pane" id="msgPanePm">
+          <div class="msg-status" id="pmStatus"></div>
+          <div class="msg-list" id="pmList"></div>
+          <div class="msg-more hidden" id="pmMoreWrap"><button class="tool-btn" id="pmMoreBtn">加载更多</button></div>
+        </div>
+        <!-- 回复 / 引用提醒 -->
+        <div class="msg-pane hidden" id="msgPaneReply">
+          <div class="msg-status" id="replyStatus"></div>
+          <div class="msg-list" id="replyList"></div>
+        </div>
+        <!-- 系统通知 -->
+        <div class="msg-pane hidden" id="msgPaneSys">
+          <div class="msg-status" id="sysStatus"></div>
+          <div class="msg-list" id="sysList"></div>
+        </div>
+        <!-- 私信会话详情（二级视图） -->
+        <div class="msg-conv hidden" id="msgConv">
+          <div class="conv-head">
+            <button class="tool-btn conv-back" id="convBackBtn" title="返回消息列表">← 返回</button>
+            <span class="conv-title" id="convTitle">会话</span>
+            <span class="conv-sub" id="convSub"></span>
+          </div>
+          <div class="conv-body" id="convBody"></div>
+          <div class="conv-foot">
+            <textarea id="convInput" placeholder="回复这条私信…支持 BBCode，Ctrl+Enter 发送"></textarea>
+            <div class="conv-foot-side">
+              <span class="conv-hint" id="convHint"></span>
+              <button class="tool-btn tool-main" id="convSendBtn">发送</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发送私信（新建会话） -->
+  <div class="modal-mask hidden" id="pmComposeModal" style="z-index:230">
+    <div class="modal modal-sm pm-compose">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">发送私信</div>
+          <div class="modal-sub" id="pmComposeSub">支持 BBCode</div>
+        </div>
+        <button class="modal-close" id="pmComposeCloseBtn">×</button>
+      </div>
+      <div class="pm-compose-body">
+        <div class="pm-row"><span class="pm-lab">收信人</span><input id="pmTo" type="text" readonly></div>
+        <div class="pm-row"><span class="pm-lab">标题</span><input id="pmSubject" type="text" maxlength="60" placeholder="私信标题"></div>
+        <textarea id="pmContent" placeholder="正文…支持 BBCode，例如：[b]加粗[/b] [quote]引用[/quote]"></textarea>
+        <div class="post-foot">
+          <span class="post-hint" id="pmComposeStatus">NGA 对新会话有每日数量限制，发送失败会有具体提示</span>
+          <button class="tool-btn tool-main" id="pmSendBtn">发 送</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右下角消息弹窗（可堆叠，几秒后自动消失，点击进入消息） -->
+  <div class="noti-stack" id="notiStack"></div>
+
+  <!-- 功能帮助（点击分类展开） -->
+  <div class="modal-mask hidden" id="helpModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">功能帮助</div>
+          <div class="modal-sub">Navega Desktop — 第三方 NGA 桌面阅读器（非官方）· 以下为当前版本全部功能说明</div>
+        </div>
+        <button class="modal-close" id="helpCloseBtn">×</button>
+      </div>
+      <div class="modal-list help-list">
+        <details open><summary>登录与账号</summary><div>
+          · 首次启动使用 NGA 账号登录；登录状态仅保存在本机独立会话中，可随时在账号菜单里切换账号或重新登录、退出。<br>
+          · 顶栏右上角点击昵称打开账号菜单：我的发言 / 浏览历史 / 设置 / 全部板块 / 多账号切换。
+        </div></details>
+        <details open><summary>板块与搜索</summary><div>
+          · 顶部搜索框：输入关键词回车搜索（结果在左栏）；粘贴帖子链接回车可直达该帖；框内末尾提示「直达」。点搜索框展开设置：全部 / 当前 / 指定板块（下拉选择）、搜索历史（点击即搜，可单条删除或一键清空）。<br>
+          · 顶部标签为收藏的板块，点击切换；标签栏可左右滚动：两侧箭头或鼠标滚轮。标签右键：临时隐藏 / 移除收藏（一次确认）/ 恢复隐藏标签；标签可按住拖动排序。<br>
+          · 点「全部板块」打开板块管理：点任一板块直接进入；右侧「＋收藏 / ✓已收藏」加入或移出顶栏；我的收藏可按住拖动排序，也可导入账号已收藏的板块。「我的发言」「历史」也在顶栏。
+        </div></details>
+        <details open><summary>浏览帖子与图片</summary><div>
+          · 左栏 ⟳ 按钮或 F5 重新加载当前板块 / 帖子；列表和帖子滚动到底自动加载下一页；从中间页往上滚也能回看前几页，页码条实时显示当前页。<br>
+          · 点「跳转 ▾」展开页码和全部楼层直接跳；点用户名或头像打开资料浮窗。<br>
+          · 帖子图片点击查看大图（滚轮缩放、按住拖动、同楼层图片 ← → 左右切换）；右键图片可复制 / 保存（记住上次保存目录）。<br>
+          · 视频附件内嵌播放，播不动可点「在浏览器中打开」。楼层底部可赞 / 踩（再点取消）；主楼与 1 楼之间显示「🔥 热评」（按赞数排序），点击跳到对应楼层。<br>
+          · 每个楼层底部「↩ 引用」「✎ 回复」：引用自动带上引用头和摘要。设置里可开启左侧列表预览图并调节倍率（0.5×~2.0×）、侧栏宽度倍率（0.5×~2.0×）。
+        </div></details>
+        <details open><summary>图片转发（生成分享图）</summary><div>
+          · 帖子顶部「🖼 图片转发」点一下直接生成并自动复制图片：主楼 + 最多赞的 10 条回复，按当前皮肤配色（微信聊天 / NGA 黄 / NGA 黄·全局 / WPS 伪装）。<br>
+          · 顶部有帖子链接二维码（微信里长按识别），<b>正文中如有多个链接，会在每个链接旁另生成一个小二维码</b>；顶部二维码提示字可直接扫码说明。<br>
+          · 含静态大图的楼层会按原比例放大并贴到卡片 / 聊天背景边缘，表情包与小图保持原始尺寸，头像与昵称同行；图片整体居中略微缩小便于手机阅读。<br>
+          · 图片底部有「结束」标识；生成后弹出预览，可再次复制或保存到本地（文件名带 Navega 标识）。
+        </div></details>
+        <details open><summary>发帖、回帖与编辑器</summary><div>
+          · 内置编辑器支持 BBCode、引用回复；提交失败可「官方编辑器打开」降级。<br>
+          · 编辑器支持<b>多选上传图片与附件</b>，图片 / 文件可直接拖进正文框自动上传；图片上传后自动插入正文；私信（NG）不支持附件。Ctrl+Enter 发布。
+        </div></details>
+        <details open><summary>用户资料、消息与提醒</summary><div>
+          · 资料浮窗：资料 / 发帖记录 / 回复记录三个分栏；点记录自动关闭浮窗并在左栏打开对应内容。打标签支持多个（逗号或空格分隔），删除需确认。<br>
+          · 顶栏「💬 消息」：帖子通知 / 私信 / 系统通知三个分栏，未读有红点；私信可直接回复，点用户昵称「✉ 发私信」新建会话（NGA 对新会话有每日数量限制）。<br>
+          · 消息提醒在设置 →「消息提醒」里选：<b>顶部提示条</b>与<b>右下角弹窗</b>可同时勾选，都不勾时只显示红点；摸鱼模式开启时自动静音。
+        </div></details>
+        <details open><summary>摸鱼伪装与桌面快捷方式</summary><div>
+          · 窗口标题假名与窗口 / 任务栏 / 托盘图标伪装：<b>全皮肤可用</b>；标题假名首次使用默认「客户资料」，可自定义。其余子功能仅在 WPS 伪装皮肤下可用。<br>
+          · 摸鱼总开关 / 自定义摸鱼开关（带记忆，关闭后重开自动恢复上次选择）；子功能：图标伪装（WPS / Excel / Word / PPT / PDF / 记事本 / 文件夹 / 计算器 / 邮件 / 浏览器，或上传自己的图标）、文字图标、用户名脱敏、图片占位、隐藏表情、假状态栏、隐藏头像。<br>
+          · 设置 →「创建桌面快捷方式」：按当前窗口标题假名和任务栏图标在桌面生成快捷方式。<b>创建后会弹出提醒：若移动软件主体，快捷方式会失效，请务必确认后重建。</b><br>
+          · 老板键（🔒）一键隐藏到托盘；托盘右键可显示 / 隐藏窗口、最小化到托盘、切换摸鱼、退出。
+        </div></details>
+        <details open><summary>设置、日志与备份</summary><div>
+          · 设置：皮肤、字号、字体、预览图倍率、侧栏宽度倍率、图片显示倍率、消息提醒、摸鱼、窗口与托盘。<br>
+          · 运行日志：可开关、调级别、打开日志目录；出问题点「导出诊断报告」把 txt 发出来即可定位（日志只存本机，Cookie / 密码自动打码）。<br>
+          · 配置备份：导出 / 导入本机配置（收藏板块、皮肤、摸鱼设置、标签、历史等），导入后自动重启生效。最小化到托盘后只有托盘右键「退出」才真正退出。
+        </div></details>
+        <details open><summary>快捷键</summary><div>
+          · F5：刷新当前板块或帖子；Esc：关闭弹窗 / 取消确认；编辑器 Ctrl+Enter：发布；看图 ← →：同楼层切图；标签栏鼠标滚轮：左右移动标签；老板键：一键隐藏到托盘。
+        </div></details>
+      </div>
+    </div>
+  </div>
+
+  <!-- 关于（简单介绍） -->
+  <div class="modal-mask hidden" id="aboutModal">
+    <div class="modal modal-legal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">关于本软件</div>
+          <div class="modal-sub">Navega Desktop — 第三方 NGA 桌面阅读器（非官方）</div>
+        </div>
+        <button class="modal-close" id="aboutCloseBtn">×</button>
+      </div>
+      <div class="about-box">
+        <div class="about-row"><b>Navega Desktop</b><span class="about-ver" id="aboutVersion"></span></div>
+        <div class="about-meta">
+          <span class="am-item"><i>开发者有话说</i><b>卖吸尘器的吊毛探长跑路5次了</b></span>
+          <span class="am-item"><i>性质</i><b>非官方 · 个人自用 · 免费</b></span>
+        </div>
+
+        <div class="about-disclaimer">
+          <b>⚠ 免责声明与使用条款（请务必阅读）</b>
+
+          <p class="al-h">一、非官方声明</p>
+          <p>本软件（Navega Desktop）为独立开发者个人制作的<strong>第三方非官方客户端</strong>，与 NGA 玩家社区（bbs.nga.cn）及其运营方、关联公司<strong>没有任何隶属、代理、合作、授权或背书关系</strong>。本软件未获得上述任何主体的认可、许可或技术支持。“NGA”及相关名称、商标、标识的权利归其权利人所有，本软件仅在描述用途时作指示性引用，不主张任何权利，也不代表其立场。</p>
+
+          <p class="al-h">二、内容来源与版权</p>
+          <p>本软件仅作为<strong>浏览器之外的阅读工具</strong>，通过公开可访问的网页接口读取内容，不架设服务器、不建立镜像、不缓存或转存帖子内容，也不对任何内容进行编辑、推荐或再分发。论坛内所有文字、图片、视频及其他内容的著作权归原作者及原平台所有。使用者对内容的复制、保存、转载、传播行为应自行遵守著作权法与平台规则，与本软件开发者无关。</p>
+
+          <p class="al-h">三、账号与登录凭证</p>
+          <p>本软件不提供任何账号注册或账号交易功能。登录需使用你自己的 NGA 账号；账号密码、Cookie 等凭证仅保存在本机，不上传、不共享。请勿在公用电脑上登录；因账号外借、共享设备、泄露凭证产生的一切后果由使用者自行承担。</p>
+
+          <p class="al-h">四、第三方接口可用性</p>
+          <p>本软件依赖第三方网站的公开接口与页面结构，接口变更、维护、封禁或网络环境变化都可能导致功能异常或不可用。本软件不承诺接口长期可用，也不对第三方网站的内容、可用性、安全性负责。</p>
+
+          <p class="al-h">五、使用风险自担</p>
+          <p>使用第三方客户端<strong>可能违反平台的用户协议</strong>，存在账号被限制、封禁或内容被删除的风险。此类风险由使用者自行判断并完全承担，开发者不作任何明示或默示的保证，亦不承担任何责任。请自行评估后再决定是否使用。</p>
+
+          <p class="al-h">六、无担保</p>
+          <p>本软件按<strong>“现状”（AS IS）</strong>提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性、无病毒、无错误、不中断。因使用或无法使用本软件所导致的任何直接或间接损失——包括但不限于账号封禁、数据丢失、设备损坏、时间损失、利润损失——开发者均不承担赔偿责任。是否使用、如何使用，完全由使用者自主决定。</p>
+
+          <p class="al-h">七、隐私与数据</p>
+          <p>本软件<strong>不收集、不上传任何个人数据</strong>，无统计、无埋点、无远程配置。浏览记录、配置、运行日志均只写入本机目录，可随时通过设置清除或导出诊断报告；运行日志默认不含密码与 Cookie 明文（自动脱敏），关闭日志开关即停止记录。桌面快捷方式由本机创建，内容仅指向本机程序，不涉及任何外部上传。</p>
+
+          <p class="al-h">八、伪装功能的合法使用</p>
+          <p>“摸鱼 / 办公软件伪装”功能仅用于<strong>个人隐私保护与界面美化</strong>。严禁将本软件用于规避监管、伪造证据、欺诈、侵权、侵害他人合法权益或违反单位规章制度造成严重后果等任何违法违规用途。使用者应自行确保使用场景合法合规，因滥用产生的全部法律责任由使用者自行承担。</p>
+
+          <p class="al-h">九、禁止商业使用与再分发</p>
+          <p>本软件<strong>仅供个人学习、技术研究与自用娱乐</strong>，禁止任何形式的销售、出租、捆绑推广、付费代装等商业利用，禁止修改后以他人名义发布。如你通过非官方渠道获得本软件，请立即删除并停止传播。</p>
+
+          <p class="al-h">十、权利通知与下架</p>
+          <p>若相关权利人或平台认为本软件侵犯其合法权益，可通过软件发布渠道联系开发者。开发者收到有效通知并核实后，将<strong>立即停止分发并删除相关代码与产物</strong>，无需承担此前的任何赔偿责任。</p>
+
+          <p class="al-h">十一、法律适用与条款变更</p>
+          <p>本声明适用中华人民共和国法律。本声明可能随版本更新而调整，更新后随软件一同发布，不另行单独通知。若你不同意本声明的任何内容，请<strong>立即停止使用并删除本软件</strong>；继续使用即视为已阅读、理解并接受全部条款。</p>
+
+          <p class="al-foot">继续使用本软件，即表示你已完整阅读并同意上述全部条款。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原生回帖 / 发帖编辑器（软件风格，不再跳转原网页） -->
+  <div class="modal-mask hidden" id="composerModal">
+    <div class="modal composer-modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="composerTitle">回复</div>
+          <div class="modal-sub" id="composerSub">支持 NGA BBCode：[b][i][quote][s:表情] 等</div>
+        </div>
+        <button class="modal-close" id="composerCloseBtn">×</button>
+      </div>
+      <div class="composer-body">
+        <div class="composer-row hidden" id="composerSubjectRow">
+          <input id="composerSubject" type="text" placeholder="帖子标题（必填）">
+        </div>
+        <textarea id="composerContent" placeholder="输入正文…支持 BBCode，例如：&#10;[b]加粗[/b]  [i]斜体[/i]  [quote]引用[/quote]  [s:ac:哭笑]  [img]图片地址[/img]"></textarea>
+        <!-- 上传区（参考 NGA 官方编辑器）：多选上传图片/附件，支持拖放进正文框 -->
+        <div class="composer-upbar" id="composerUpbar">
+          <button class="tool-btn" id="composerImgBtn" title="上传图片（可多选，自动插入正文）">📷 插入图片</button>
+          <button class="tool-btn" id="composerAttBtn" title="上传附件（可多选，随帖子提交）">📎 上传附件</button>
+          <span class="composer-uptip">图片/文件可直接拖进正文框</span>
+          <input type="file" id="composerImgFile" accept="image/*" multiple class="hidden">
+          <input type="file" id="composerAttFile" multiple class="hidden">
+        </div>
+        <div class="composer-atts hidden" id="composerAtts"></div>
+        <div class="composer-tools">
+          <label class="check-opt"><input type="checkbox" id="composerAnony"> 匿名发布</label>
+          <span class="composer-len" id="composerLen">0 字</span>
+        </div>
+      </div>
+      <div class="post-foot">
+        <span class="post-hint" id="composerStatus">发布成功后自动刷新帖子</span>
+        <div class="composer-btns">
+          <button class="tool-btn" id="composerOfficialBtn" title="原生编辑器提交失败时的备用方案">官方编辑器打开</button>
+          <button class="tool-btn tool-main" id="composerSubmitBtn">发 布</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发帖 / 回复弹窗（内嵌 NGA 官方编辑器，作为降级备用） -->
+  <div class="modal-mask hidden" id="postModal">
+    <div class="modal post-modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="postModalTitle">发帖</div>
+          <div class="modal-sub">使用 NGA 官方编辑器（已带上你的登录状态）</div>
+        </div>
+        <button class="modal-close" id="postCloseBtn">×</button>
+      </div>
+      <div class="post-web-wrap">
+        <webview id="postWebview" class="post-webview" partition="persist:nga"></webview>
+      </div>
+      <div class="post-foot">
+        <span class="post-hint">发布成功后，关闭此窗口会自动刷新列表</span>
+        <button class="tool-btn tool-main" id="postDoneBtn">完成并刷新</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图片查看器：适中灰色半透明面板 -->
+  <div class="lightbox hidden" id="lightbox">
+    <!-- 关闭按钮与工具条放在面板外层：图片放大/拖动时它们始终固定在屏幕可见位置 -->
+    <button class="lb-close" id="lbCloseBtn" title="关闭（Esc）">×</button>
+    <!-- 同楼层多图左右切换 -->
+    <button class="lb-nav lb-prev hidden" id="lbPrevBtn" title="上一张（←）">‹</button>
+    <button class="lb-nav lb-next hidden" id="lbNextBtn" title="下一张（→）">›</button>
+    <div class="lb-panel" id="lightboxPanel">
+      <img id="lightboxImg" referrerpolicy="no-referrer">
+    </div>
+    <div class="lb-tools" id="lbTools">
+      <span class="lb-hint" id="lbHint">滚轮放大 / 缩小 · 按住拖动</span>
+      <button class="lb-reset" id="lbResetBtn" title="还原到打开时的大小">还原</button>
+    </div>
+  </div>
+
+  <!-- 引用跳转后：悬浮返回上次楼层（不自动消失，手动关闭） -->
+  <button class="ref-back hidden" id="refBackBtn" title="返回上次点击的楼层">
+    <span class="rb-icon">↩</span><span class="rb-text">返回原楼层</span><span class="rb-close" id="refBackCloseBtn">×</span>
+  </button>
+
+  <!-- 帖子图片右键菜单：复制 / 保存（记住上次保存位置） -->
+  <div class="ctx-menu hidden" id="imgCtxMenu">
+    <div class="ctx-item" data-act="copy">复制图片</div>
+    <div class="ctx-item" data-act="save">保存图片…</div>
+  </div>
+
+  <!-- 转发图片：预览（点「图片转发」直接生成并复制，不再弹选项） -->
+  <div class="modal-mask hidden" id="fwdPreviewModal" style="z-index:240">
+    <div class="modal fwd-preview">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">转发图片</div>
+          <div class="modal-sub" id="fwdPreviewSub"></div>
+        </div>
+        <button class="modal-close" id="fwdPreviewCloseBtn">×</button>
+      </div>
+      <div class="fwd-preview-body" id="fwdPreviewBody"></div>
+      <div class="post-foot">
+        <span class="post-hint">已复制图片，可直接粘贴发送；右上角二维码长按识别可复制帖子链接</span>
+        <div class="composer-btns">
+          <button class="tool-btn" id="fwdCopyBtn">再复制一次</button>
+          <button class="tool-btn tool-main" id="fwdSaveBtn">保存图片</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="smiles.js"></script>
+  <script src="qr.js"></script>
+  <script src="store.js"></script>
+  <script src="format.js"></script>
+  <script src="board-subs.js"></script>
+  <script src="checkin.js"></script>
+  <script src="votes.js"></script>
+  <script src="thread-parse.js"></script>
+  <script src="skin.js"></script>
+  <script src="images.js"></script>
+  <script src="search.js"></script>
+  <script src="composer.js"></script>
+  <script src="profile.js"></script>
+  <script src="msg-data.js"></script>
+  <script src="msg-ui.js"></script>
+  <script src="forward.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
