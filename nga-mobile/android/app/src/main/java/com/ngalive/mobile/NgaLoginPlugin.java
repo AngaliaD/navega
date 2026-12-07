@@ -158,6 +158,14 @@ public class NgaLoginPlugin extends Plugin {
                 s.setDisplayZoomControls(false);
                 s.setTextZoom(100);
 
+                /* v1.1.18：同 NgaLoginBridge —— 抹掉 "; wv)" 让 TCaptcha 滑块风控放行 */
+                try {
+                    String ua = s.getUserAgentString();
+                    if (ua != null && ua.contains("; wv)")) {
+                        s.setUserAgentString(ua.replace("; wv)", ")"));
+                    }
+                } catch (Exception ignored) {}
+
                 wv.setWebChromeClient(new JsDialogWebChromeClient()); /* v1.0.10：紧凑弹窗，修系统默认框被拉成全屏的问题 */
 
                 dialog = new Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen);

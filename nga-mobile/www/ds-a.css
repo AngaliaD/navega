@@ -580,6 +580,7 @@ body:has(#boardModal:not(.hidden)) #mBar {
   font-size: 13px !important;
   line-height: 1.45 !important;
   color: var(--m-text) !important;
+  white-space: pre-line !important;
 }
 #confirmModal .confirm-btns {
   display: flex !important;
@@ -3784,19 +3785,20 @@ body:not(.theme-chatfull) #settingsModal .sp-body .set-section {
 }
 body:not(.theme-chatfull) #settingsModal .modal-head { background: var(--m-bg, #F2EBD7) !important; }
 
-/* 引用块里的表情包：和正文同尺寸
-   正文 `.p-body .nga-smile { height: 2.2em }`，引用块字号更小（12.5px），
-   2.2em 就跟着缩了。这里直接按正文基准字号算死高度。 */
+/* 引用块里的表情包：和正文同尺寸（按小的统一，用户 2026-12-07）。
+   正文表情是 1.76em；以前这里按正文基准字号 ×2.2 算死高度，
+   引用块字号小反而撑成 41px，比正文的 27px 还大。现在直接用 1.76em，
+   跟着引用块自身字号缩放，正文/引用块/新旧表情包四个场景一个尺寸。 */
 body.theme-chat.m-thread .chat-quote .nga-smile,
 body.theme-chat.m-thread .p-body .nga-quote .nga-smile,
 body.theme-chatfull .chat-quote .nga-smile,
 body.theme-chatfull .p-body .nga-quote .nga-smile {
-  height: calc(var(--content-fs, 17px) * 2.2) !important;
+  height: 1.76em !important;
+  max-height: 1.76em !important;
   width: auto !important;
   max-width: none !important;
-  max-height: none !important;
-  vertical-align: -0.62em;
-  margin: 0 1px !important;
+  vertical-align: -0.5em !important;
+  margin: 0 2px !important;
 }
 
 /* 回复数：细线气泡图标 + 数字，颜色随皮肤（微信灰 / NGA 金） */
@@ -4272,3 +4274,7 @@ body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .check-opt:not
   border-color: rgba(61, 49, 21, .18);
 }
 body.theme-yellow #settingsModal .sp-page[data-page="appearance"] .sp-slider-val { color: #8a8576; }
+
+/* 单按钮提示（打标签备份保存成功等）：所有皮肤统一藏掉「取消」 */
+#confirmModal.nga-single-btn #confirmCancel { display: none !important; }
+#confirmModal.nga-single-btn #confirmOk { flex: 1 1 auto !important; }

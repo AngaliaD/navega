@@ -30,7 +30,7 @@ let boards = JSON.parse(localStorage.getItem('ngaBoards') || 'null') || DEFAULT_
 /* ---------- 设置（默认值 + 从 localStorage 恢复） ---------- */
 /* 全新安装的默认设置：微信皮肤、正文 15px、关闭/最小化缩到托盘 */
 /* api = 接入点域名（论坛主接口），默认 bbs.nga.cn，设置页可改可恢复 */
-const SETTINGS_DEFAULTS = { theme: 'chatfull', fs: 19, iconSize: 42, minToTray: true, previewScale: 1, imgScale: 1, sidebarScale: 1, lastSaveDir: '', autoPage: true, api: 'https://bbs.nga.cn' };
+const SETTINGS_DEFAULTS = { theme: 'chatfull', fs: 19, iconSize: 42, minToTray: true, preview: true, previewScale: 1, imgScale: 1, sidebarScale: 1, lastSaveDir: '', autoPage: true, api: 'https://bbs.nga.cn' };
 let settings = Object.assign({}, SETTINGS_DEFAULTS, JSON.parse(localStorage.getItem('ngaSettings') || 'null') || {});
 
 /* ---------- 当前浏览位置 ---------- */

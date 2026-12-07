@@ -1207,6 +1207,7 @@ body.theme-wechat .p-body .nga-quote:first-child { margin: -5px 0 8px -9px; }
   color: var(--text);
   line-height: 1.65;
   word-break: break-word;
+  white-space: pre-line;
 }
 .confirm-btns {
   display: flex;
@@ -2615,3 +2616,7 @@ body.theme-wechat .p-head .p-head-time { margin-left: 2px; }
   0% { box-shadow: 0 0 0 2px rgba(87, 208, 123, .65) inset; }
   100% { box-shadow: 0 0 0 2px rgba(87, 208, 123, 0) inset; }
 }
+
+/* 单按钮提示（打标签备份保存成功等）：藏掉「取消」，确定占满整行 */
+#confirmModal.nga-single-btn #confirmCancel { display: none !important; }
+#confirmModal.nga-single-btn #confirmOk { flex: 1 1 auto !important; }

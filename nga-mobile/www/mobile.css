@@ -665,7 +665,7 @@ body.theme-wps .fake-titlebar { display: none !important; pointer-events: none !
  * 搜索页
  * ============================================================ */
 #mSearch { display: none; }
-body.m-search .sys-titlebar, body.m-search .layout,
+body.m-search .sys-titlebar, body.m-search .titlebar, body.m-search .layout,
 body.m-search .status-bar, body.m-search .sheet-bar { display: none !important; }
 body.m-search #mSearch {
   display: flex; flex-direction: column;
@@ -733,7 +733,9 @@ body, #mHome, #mSearch { background: var(--m-bg); }
  * 板块管理页（移动版）
  * ============================================================ */
 #mBoards { display: none; }
-body.m-boards .sys-titlebar, body.m-boards .layout,
+/* .titlebar 也一并藏：桌面端标题栏在手机上只残留一行「Navega Mobile」+ 一片空白，
+   之前这里漏写，导致「全部板块」页顶部多出一条顶栏（用户反馈） */
+body.m-boards .sys-titlebar, body.m-boards .titlebar, body.m-boards .layout,
 body.m-boards .status-bar, body.m-boards .sheet-bar { display: none !important; }
 body.m-boards #mBoards {
   display: flex; flex-direction: column;
@@ -741,6 +743,11 @@ body.m-boards #mBoards {
   padding-top: calc(var(--m-bar-h) + env(safe-area-inset-top, 0px));
   background: var(--m-bg);
 }
+/* 资料卡/详情视图（m-detail）：当前没有入口会切到这里，先把桌面部件的隐藏写全，
+   避免以后启用时又冒出一条顶栏 */
+body.m-detail .sys-titlebar, body.m-detail .titlebar, body.m-detail .fx-bar,
+body.m-detail .status-bar, body.m-detail .sheet-bar,
+body.m-detail .ribbon-tabs, body.m-detail .grid-head { display: none !important; }
 /* 桌面双栏板块弹窗在手机上彻底禁用（组件本身不适合触屏） */
 body.m-login #boardModal, body.m-home #boardModal, body.m-board #boardModal,
 body.m-thread #boardModal, body.m-search #boardModal, body.m-boards #boardModal {
@@ -890,8 +897,22 @@ body.theme-wechat .post.mine .p-head { justify-content: space-between; margin-le
   margin: 8px 0;
   border-radius: 6px;
 }
-/* 引用框内的缩略图不铺满，避免撑爆版式 */
-.p-body .nga-quote img.nga-img { width: auto !important; max-width: 100% !important; }
+/* 引用框内的图片缩成小缩略图（56×56），所有皮肤生效；点击走原有大图查看器。
+ * 整块留在引用块里（表情/文字/图片都在里面），不参与正文的图片宽度适配；
+ * ds-a.css 里 chat/yellow 的 56×56 规则与之同值，属同一套规则。 */
+.p-body .nga-quote img.nga-img {
+  display: inline-block !important;
+  width: auto !important;
+  max-width: 56px !important;
+  max-height: 56px !important;
+  height: auto !important;
+  object-fit: cover;
+  border-radius: 4px;
+  margin: 2px 3px 0 0 !important;
+  vertical-align: middle;
+  background: #cfcfcf;
+  cursor: zoom-in;
+}
 /* 时间已移到楼层头，底部不再重复 */
 .p-foot .p-time { display: none; }
 .p-foot { margin-top: 7px; gap: 8px; flex-wrap: nowrap; }
@@ -2551,6 +2572,19 @@ body.fab-pos-center .ref-back {
   height: 1.76em;
   vertical-align: -0.5em;
 }
+/* 老表情包图（[img] 贴的附件小图）打标后同时带 nga-img + nga-smile：
+ * .p-body img.nga-img 的 height:auto !important 会把 em 高度盖掉，显示成原尺寸 60px，
+ * 和官方表情的 27px 差一倍。这里用同等优先级把表情包的高度统一回 1.76em（按小的统一），
+ * 并压掉 nga-inline-img 的 max-height:none / display:block，让新旧表情包一样大、同行排。 */
+.p-body img.nga-smile,
+.p-body img.nga-inline-img.nga-smile {
+  height: 1.76em !important;
+  max-height: 1.76em !important;
+  width: auto !important;
+  display: inline-block !important;
+  vertical-align: -0.5em !important;
+  margin: 0 2px !important;
+}
 .hot-body .nga-smile {
   height: 1.52em;
   vertical-align: -0.42em;
@@ -3633,3 +3667,34 @@ body.theme-wechat .m-fab-main {
   opacity: .5;
 }
 #mBoardFab .m-fab-pair .fab-btn.off:active { background: transparent; transform: none; }
+
+/* ===== 列表预览图（手机端）：图在标题下方、作者行上方 =====
+ * 尺寸沿用 --tprev-w/--tprev-h，由设置里的「预览图大小倍率」统一控制。
+ * 桌面版是右侧绝对定位，手机版改成静态流式，所以这里整段覆盖。 */
+body.m-board .thread-item.has-preview .t-preview {
+  position: static !important;
+  display: block;
+  width: var(--tprev-w, 92px);
+  height: var(--tprev-h, 66px);
+  max-width: 100%;
+  margin: 8px 0 0;
+  border-radius: 5px;
+  border: .5px solid var(--m-line, var(--line, #e4e7eb));
+  background: var(--m-muted, var(--hover, #f2f3f5));
+  object-fit: cover;
+}
+body.m-board .thread-item.has-preview { min-height: 0; }
+body.m-board .thread-item.has-preview .t-title,
+body.m-board .thread-item.has-preview .t-meta { padding-right: 0 !important; }
+
+/* ============================================================
+   手机端一律不显示桌面窗口外壳（自绘标题栏 / 桌面标题栏 / WPS 功能区）。
+   这些是桌面版窗口的装饰件，手机上没有任何信息价值。
+   以前是「按视图逐个隐藏」，漏一个视图就会在顶部多出一条（m-home、
+   m-boards、m-search、m-detail 都分别踩过），所以这里再做一层全局兜底，
+   以后新增视图不必再补规则。
+   ============================================================ */
+body .sys-titlebar,
+body .titlebar,
+body .fx-bar,
+body .ribbon-tabs { display: none !important; }

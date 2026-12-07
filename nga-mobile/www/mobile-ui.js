@@ -298,7 +298,28 @@
           setTimeout(function () { location.reload(); }, 200);
         }
       };
-      if (window.uiConfirm) window.uiConfirm('退出登录？账号信息会保留在本机，下次可重新登录。').then(function (ok) { if (ok) doOut(); });
+      /* 退出前提醒保存打标签数据（标签只在本机，退出本身不会删，但换设备/清数据会丢） */
+      var afterConfirm = function (ok) {
+        if (!ok) return;
+        var tags = {};
+        try { tags = (typeof getUserTags === 'function' && getUserTags()) || {}; } catch (e) {}
+        if (!Object.keys(tags).length) { doOut(); return; }
+        var n = Object.keys(tags).length;
+        var askSave = function () {
+          if (!window.uiConfirm) { doOut(); return; }
+          window.uiConfirm('检测到本机有 ' + n + ' 个用户的打标签数据。退出不会删除它们，但建议先备份一份。\n\n现在备份吗？').then(function (yes) {
+            if (!yes) { doOut(); return; }
+            try {
+              doTagBackup({}).then(function (r) {
+                try { refreshTagBackupState && refreshTagBackupState(); } catch (e) {}
+                doOut();
+              }).catch(function () { doOut(); });
+            } catch (e) { doOut(); }
+          });
+        };
+        askSave();
+      };
+      if (window.uiConfirm) window.uiConfirm('退出登录？账号信息会保留在本机，下次可重新登录。').then(afterConfirm);
       else doOut();
       return;
     }
@@ -1480,7 +1501,8 @@
         if (snap.view === 'search') { setView('search'); return true; }
         if (snap.view === 'boards') { setView('boards'); return true; }
         if (snap.view === 'thread' && snap.tid) {
-          if (typeof openThreadPage === 'function') { openThreadPage(snap.tid, snap.page || 1, null, {}); return true; }
+          /* v1.1.23：返回恢复属「会话内复用」（LumaGA 同语义：返回不重拉），显式走缓存 */
+          if (typeof openThreadPage === 'function') { openThreadPage(snap.tid, snap.page || 1, null, { noCache: false }); return true; }
         }
         if (snap.view === 'board') {
           if ((snap.leftMode || 'board') !== 'board') {
@@ -2880,8 +2902,6 @@
         sec.querySelector('#createShortcutBtn') ||     /* 桌面快捷方式 */
         sec.querySelector('#minTrayToggle') ||         /* 窗口与托盘 */
         sec.querySelector('#sidebarScaleRange') ||     /* 侧栏宽度倍率（双栏专属） */
-        sec.querySelector('#previewToggle') ||         /* 列表预览图（手机列表没有预览图） */
-        sec.querySelector('#previewScaleRange') ||     /* 预览图倍率 */
         sec.classList.contains('set-log');             /* 运行日志（PC 诊断目录） */
       if (pcOnly && sec.parentElement) sec.parentElement.removeChild(sec);
     });

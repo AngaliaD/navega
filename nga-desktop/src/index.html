@@ -366,6 +366,14 @@
             <input type="file" id="importCfgFile" accept=".json,application/json" class="hidden">
           </div>
         </div>
+        <div class="set-section" id="tagBackupSection">
+          <div class="set-label">打标签备份 <span id="tagBackupState" class="set-val">从未备份</span></div>
+          <div class="fav-tools">
+            <button class="tool-btn" id="backupTagsBtn">备份标签</button>
+            <button class="tool-btn" id="restoreTagsBtn">恢复标签</button>
+          </div>
+          <div class="log-tip">标签只存在本机，不上传服务器。备份文件按 UID 记录，默认保存在「我的文档」，每天首次打开自动备份一次；恢复只覆盖备份里出现的 UID，其他人的标签不受影响。</div>
+        </div>
         <div class="set-section set-log">
           <div class="set-label">运行日志 <span class="set-fish-tip">出问题时可导出诊断报告，能直接定位原因</span></div>
           <label class="check-opt"><input type="checkbox" id="logEnabled"> 记录运行日志（只存在本机，不会上传任何服务器）</label>
@@ -746,6 +754,7 @@
   <script src="qr.js"></script>
   <script src="store.js"></script>
   <script src="format.js"></script>
+  <script src="tags-backup.js"></script>
   <script src="board-subs.js"></script>
   <script src="checkin.js"></script>
   <script src="votes.js"></script>

@@ -1,6 +1,6 @@
 {
   "name": "angalia-desktop",
-  "version": "1.0.32",
+  "version": "1.0.42",
   "description": "Navega Desktop — 第三方 NGA 桌面阅读器（非官方，个人自用）",
   "main": "src/main.js",
   "author": "Navega 开发者",

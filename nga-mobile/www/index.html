@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Navega Mobile</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="style.css?v=1124">
+<link rel="stylesheet" href="mobile.css?v=1124">
 <!-- 层次系统 A：设计令牌 + 表面层（皮肤变量派生，四套皮肤自动跟随） -->
-<link rel="stylesheet" href="ds-a.css">
+<link rel="stylesheet" href="ds-a.css?v=1124">
 <style>
   /* 冷启动首帧遮罩 —— 解决「点开 App 先闪一下某个板区，再进主页」。
      renderer.js 末尾会按 localStorage 里的上次板块直接 selectBoard()，
@@ -396,6 +396,14 @@
             <input type="file" id="importCfgFile" accept=".json,application/json" class="hidden">
           </div>
         </div>
+        <div class="set-section" data-page="data" id="tagBackupSection">
+          <div class="set-label">打标签备份 <span id="tagBackupState" class="set-val">从未备份</span></div>
+          <div class="fav-tools">
+            <button type="button" class="tool-btn" id="backupTagsBtn">备份标签</button>
+            <button type="button" class="tool-btn" id="restoreTagsBtn">恢复标签</button>
+          </div>
+          <div class="log-tip">标签只存在本机，不上传服务器。备份文件按 UID 记录，默认保存在 Download，每天首次打开自动备份一次；恢复只覆盖备份里出现的 UID，其他人的标签不受影响。</div>
+        </div>
         <div class="set-section set-log" data-page="data">
           <div class="set-label">运行日志 <span class="set-fish-tip">出问题时可导出诊断报告，能直接定位原因</span></div>
           <label class="check-opt"><input type="checkbox" id="logEnabled"> 记录运行日志</label>
@@ -764,33 +772,34 @@
 
   <!-- 移动端登录面板（动态显示在登录页内） -->
   <!-- html2canvas 用于长图转发截图 -->
-  <script src="html2canvas.min.js"></script>
+  <script src="html2canvas.min.js?v=1124"></script>
   <!-- 兼容层必须在 renderer.js 之前 -->
-  <script src="nga-bridge.js"></script>
-  <script src="store.js"></script>
-  <script src="smiles.js"></script>
-  <script src="qr.js"></script>
-  <script src="format.js"></script>
-  <script src="thread-parse.js"></script>
+  <script src="nga-bridge.js?v=1124"></script>
+  <script src="store.js?v=1124"></script>
+  <script src="smiles.js?v=1124"></script>
+  <script src="qr.js?v=1124"></script>
+  <script src="format.js?v=1124"></script>
+  <script src="tags-backup.js?v=1124"></script>
+  <script src="thread-parse.js?v=1124"></script>
   <!-- skin.js 无顶层 DOM 依赖，只声明皮肤/摸鱼常量与函数；renderer.js 顶层规范化语句要用 THEMES/FISH_DEFAULTS/saveSettings，故排在其前 -->
-  <script src="skin.js"></script>
-  <script src="board-subs.js"></script>
+  <script src="skin.js?v=1124"></script>
+  <script src="board-subs.js?v=1124"></script>
   <!-- msg-data.js 无顶层 DOM 查询/addEventListener（监听都在 startMsgPoll 函数体内，调用时才绑定），只声明消息/提醒数据层函数与常量；renderer.js 顶层要用 MSG/settings.noti 初始化块，故排在其前 -->
-  <script src="msg-data.js"></script>
-  <script src="renderer.js"></script>
+  <script src="msg-data.js?v=1124"></script>
+  <script src="renderer.js?v=1124"></script>
   <!-- msg-ui.js 含顶层 $() DOM 查询与 addEventListener（消息弹窗/私信会话/发私信等绑定 + applyNotiUI() 初始化调用），用 renderer.js 的 $/toast/LOGX/openThreadPage 与 msg-data.js 的 MSG/轮询层，必须排在 renderer.js 之后 -->
-  <script src="msg-ui.js"></script>
+  <script src="msg-ui.js?v=1124"></script>
   <!-- profile.js 含顶层 $() DOM 查询与 addEventListener（资料浮窗/历史弹窗/左栏记录等），且 openProfile 重写块引用 renderer.js 的运行时全局，必须排在 renderer.js 之后 -->
-  <script src="profile.js"></script>
+  <script src="profile.js?v=1124"></script>
   <!-- composer.js 含顶层 $() DOM 查询与 addEventListener（composerImgBtn/postModal 等），且用 renderer.js 的 $/API/toast/LOGX，必须排在 renderer.js 之后 -->
-  <script src="composer.js"></script>
+  <script src="composer.js?v=1124"></script>
   <!-- search.js 含顶层 $() DOM 查询与 addEventListener（searchTop/searchGoBtn 等），必须排在 renderer.js 之后 -->
-  <script src="search.js"></script>
+  <script src="search.js?v=1124"></script>
   <!-- votes.js 含顶层 document click 监听（赞踩按钮代理），且引用 renderer.js 的运行时全局，排在 renderer.js 之后 -->
-  <script src="votes.js"></script>
+  <script src="votes.js?v=1124"></script>
   <!-- images.js 有顶层 $() DOM 查询，必须排在 renderer.js 之后、mobile-ui.js 之前 -->
-  <script src="images.js"></script>
-  <script src="forward.js"></script>
-  <script src="mobile-ui.js"></script>
+  <script src="images.js?v=1124"></script>
+  <script src="forward.js?v=1124"></script>
+  <script src="mobile-ui.js?v=1124"></script>
 </body>
 </html>

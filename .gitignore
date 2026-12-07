@@ -58,6 +58,21 @@ nga-mobile/repro*.js
 nga-mobile/shot*.js
 nga-mobile/smoke-*.js
 nga-mobile/qr-fix-*.js
+nga-mobile/diag-*.js
+nga-mobile/dbg-*.js
+nga-mobile/cap-*.html
+nga-mobile/cap-*.js
+nga-mobile/cap-*.png
+nga-mobile/cap-*.json
+nga-mobile/cap-*.txt
+nga-mobile/test-tags-backup.js
+nga-mobile/unit-chatify.js
+nga-mobile/www/tags-backup.js
+nga-desktop/src/tags-backup.js
+
+# ===== 图标生成产物（源 SVG 与脚本入库）=====
+nga-mobile/icon-gen/out/
+nga-mobile/icon-gen/preview-*.png
 nga-mobile/fixed-run.js
 nga-mobile/default-page-run.js
 nga-mobile/idx.js
@@ -105,3 +120,9 @@ Thumbs.db
 
 # ===== 本地构建工具（不进公开仓库）=====
 tools/
+
+# ===== 根目录调试抓包残留（含会话/令牌，绝不能公开）=====
+cap-*.html
+cap-*.js
+cap-*.json
+cap-*.txt

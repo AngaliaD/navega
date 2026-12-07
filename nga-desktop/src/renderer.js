@@ -46,15 +46,23 @@ let API = (() => {
 })();
 const INDEX_URL = 'https://img4.nga.cn/proxy/cache_attach/bbs_index_data.js';
 const SMILE_BASE = 'https://img4.nga.cn/ngabbs/post/smile/';
-const APP_VERSION = '1.0.32';
+const APP_VERSION = '1.0.42';
 /* 正文渲染缓存：同一楼来回滚动/重渲染时不重复跑 40+ 次正则。
- * key 带 renderEpoch，改皮肤或摸鱼设置时整批作废（imgPh / mono 会改变输出）。 */
+ * key 带 renderEpoch + 正文指纹：改皮肤/摸鱼设置整批作废；编辑楼层后
+ * 同一 pid 的 content 变了也必须重新渲染（key 只带 pid 时，编辑后刷新
+ * 仍显示旧正文，重启才恢复——1.0.39 前的坑） */
 let renderEpoch = 0;
 const BODY_CACHE = new Map();
 function invalidateBodyCache() { renderEpoch++; BODY_CACHE.clear(); }
+function bodyHash(s) {
+  s = s || '';
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}
 function convertCached(p) {
   const base = p.pid ? 'p' + p.pid : 'l' + (p.lou == null ? '' : p.lou) + '_' + (p._tid || activeTid || '');
-  const key = base + '#' + renderEpoch;
+  const key = base + '#' + renderEpoch + '#' + bodyHash(p.content);
   const hit = BODY_CACHE.get(key);
   if (hit !== undefined) return hit;
   const out = convertNGA(p.content);
@@ -271,6 +279,16 @@ const FISH_GLOBAL = ['title', 'icon'];
  * - 总开关开启：子开关全部勾选并锁定（取消总开关即可解锁） */
 // syncFishControls() 已搬至 skin.js
 // applyPreviewSize() 已搬至 skin.js
+/* 编辑成功后作废该帖的 60s 请求缓存，保证之后从任何入口重进帖子都拿到新内容 */
+function invalidateThreadCache(tid) {
+  if (tid == null) return;
+  try {
+    for (const k of Array.from(reqCache.keys())) {
+      if (k.includes('read.php') && new RegExp(`tid=${tid}(&|$)`).test(k)) reqCache.delete(k);
+    }
+  } catch (e) {}
+}
+
 /* 左侧侧栏宽度倍率：0.5~2.0（默认 1.0 = 400px），改 CSS 变量即时生效 */
 // applySidebarScale() 已搬至 skin.js
 // applySettings() 已搬至 skin.js
@@ -279,7 +297,10 @@ const FISH_GLOBAL = ['title', 'icon'];
 async function ngaGet(path, params, opts = {}) {
   const qs = Object.entries(params || {})
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-  const url = `${API}/${path}?${qs}&__output=11`;
+  /* noCache 请求追加 __r 时间戳：穿透 NGA CDN 的按节点缓存
+     （Cdn Cache Server 会按 URL 缓存，编辑帖子后同一 URL 可能仍命中旧节点副本，
+     官方网页用的是不同 URL 所以看不到这个问题；__r 不影响接口行为） */
+  const url = `${API}/${path}?${qs}&__output=11${opts.noCache ? `&__r=${Date.now()}` : ''}`;
   if (!opts.noCache) {
     const c = reqCache.get(url);
     if (c && Date.now() - c.t < 60000) return c.data;
@@ -616,6 +637,18 @@ $('#userMenu').addEventListener('click', async (e) => {
     }
   } else if (act === 'logout') {
     if (await uiConfirm('退出登录？当前账号信息会保存在本机，之后可从「切换账号」直接切回。')) {
+      /* 退出前提醒保存打标签数据（标签只在本机，退出本身不删，但清数据/换设备会丢） */
+      try {
+        const tags = getUserTags() || {};
+        const n = Object.keys(tags).length;
+        if (n) {
+          const yes = await uiConfirm(`本机有 ${n} 个用户的打标签数据。退出不会删除，但建议先备份一份。\n\n现在备份吗？`);
+          if (yes) {
+            const r = await doTagBackup({});
+            if (r.ok) refreshTagBackupState();
+          }
+        }
+      } catch (e) {}
       localStorage.removeItem('ngaMe');
       await window.nga.logout();
     }
@@ -1248,6 +1281,22 @@ document.addEventListener('click', (e) => {
   openComposer('reply', ctx);
   if (q) setTimeout(() => { const ta = $('#composerContent'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 80);
 });
+/* ---------- 编辑自己的楼层（1.0.37） ---------- */
+document.addEventListener('click', (e) => {
+  const ed = e.target.closest && e.target.closest('.p-edit-btn');
+  if (!ed) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!me) { toast('未获取到登录信息，请先登录'); return; }
+  const pid = ed.dataset.pid;
+  if (!pid) { toast('该楼层没有 pid，无法编辑'); return; }
+  const tid = activeTid;
+  if (!tid) { toast('请先打开一个帖子'); return; }
+  const meta = (readState && readState.tid === tid && readState.meta) || {};
+  const fid = (meta.fid != null ? Number(meta.fid) : null) || activeFid;
+  if (fid == null) { toast('没有拿到板块 fid，无法编辑'); return; }
+  openComposer('edit', { tid, fid, pid, lou: Number(ed.dataset.lou) });
+});
 
 /* ---------- 热评（主楼与 1 楼之间） ---------- */
 function hotListOf(opPost) {
@@ -1430,26 +1479,23 @@ function chatifyBody(postEl) {
     if (!kids.some(isImgNode)) { trimSeg(body); body.dataset.chatified = '1'; return; }
     body.dataset.chatified = '1';
     const segs = []; let cur = [];
-    /* 图片是不是「另起一段」：段首，或紧邻的上一个有效节点是 <br>。
-     * 不是的话（例如正文里文字后面紧跟一个表情图）就留在文字气泡里当内联表情，
-     * 否则表情会被切成独立图片气泡、跑到聊天框外面去。 */
-    const atParaStart = () => {
-      let p = cur.length - 1;
-      while (p >= 0 && cur[p].nodeType === 3 && !String(cur[p].textContent || '').trim()) p--;
-      if (p < 0) return true;
-      return cur[p].nodeType === 1 && cur[p].tagName === 'BR';
-    };
+    const imgOf = n => (n.matches && n.matches('img') ? n : (n.querySelector && n.querySelector('img')));
+    /* 图片还是表情，交给 ngaImgKind 按来源定性（表情白名单 / 官方表情路径 / 小图兜底），
+     * 不再看「是不是段首」也不再等图片加载：
+     *   - 表情（[s:组:名]、贴表情地址的 [img]、不超过 200px 的小贴图）→ 留在气泡里行内排，
+     *     段首的表情也一样，纯表情楼层就是一个小气泡（以前会被切成图片块，看着像跑出聊天框）；
+     *   - 图片 → 一律独立成块，长图不用等 naturalWidth 也不会被塞进文字气泡。 */
     kids.forEach(n => {
       if (isImgNode(n)) {
-        if (atParaStart()) {
-          if (cur.length) { segs.push(['t', cur]); cur = []; }
-          segs.push(['i', [n]]);
-        } else {
-          /* 行内表情：跟文字同一个气泡。图片默认是 display:block，
-           * 会把表情顶到下一行去，所以打个标记让皮肤样式按行内元素排 */
-          const im = n.matches && n.matches('img') ? n : (n.querySelector && n.querySelector('img'));
+        const im = imgOf(n);
+        if (ngaImgKind(im) === 'smile') {
+          /* ngaImgKind 命中尺寸兜底时已打标；这里再补一次保证段首/已知尺寸的图也带上 */
+          if (im && typeof markSmile === 'function') markSmile(im);
           if (im) im.classList.add('nga-inline-img');
           cur.push(n);
+        } else {
+          if (cur.length) { segs.push(['t', cur]); cur = []; }
+          segs.push(['i', [n]]);
         }
       } else cur.push(n);
     });
@@ -1465,7 +1511,9 @@ function chatifyBody(postEl) {
         nodes.forEach(n => box.appendChild(n));
         trimSeg(box);
         const txt = (box.textContent || '').replace(/\s/g, '');
-        if (!txt && !box.querySelector('.nga-quote,.nga-smile,.img-ph,.nga-video,.nga-collapse')) return;
+        /* 纯表情气泡没有文字，靠 img 判定留住；以前只认 .nga-smile，
+         * 用 [img] 贴的表情包会被当空段整条丢掉 */
+        if (!txt && !box.querySelector('img,.nga-quote,.nga-smile,.img-ph,.nga-video,.nga-collapse')) return;
         made.push(box);
       } else {
         const m = document.createElement('div');
@@ -1487,7 +1535,76 @@ function chatifyBody(postEl) {
     } else if (body.parentNode) {
       body.parentNode.removeChild(body);
     }
+    /* 图片若是缓存命中，load 事件早就过去了，上面按「尺寸未知」判成图片的
+     * 小贴图不会再有第二次机会被搬回气泡。这里对已经量到尺寸的补一次，
+     * 再延迟补一次：图片正在下载时 naturalWidth 已经有值、load 还没到。 */
+    try {
+      const sweep = () => Array.prototype.forEach.call(postEl.querySelectorAll('.chat-media img'), im => {
+        if (im.naturalWidth) inlineTinyImg(im);
+      });
+      sweep();
+      setTimeout(sweep, 400);
+    } catch (e) {}
   } catch (e) {}
+}
+/* 另一个方向的兜底：正文里没带 data-kind 的图（网页兜底解析出来的、或用户脚本插入的）
+ * 会被当成普通行内元素留在气泡里，量出来超过表情上限就搬出去单独成块。
+ * 官方表情（.nga-smile / data-kind="smile"）不动。只在段尾搬，避免打乱文字顺序。 */
+function uninlineBigImg(img) {
+  if (!img || !img.classList || !img.classList.contains('nga-img')) return;
+  if (img.dataset.kind === 'smile' || img.classList.contains('nga-smile')) return;
+  /* 引用块里的图片由样式表缩成缩略图，整块留在气泡里，绝不搬出去 */
+  if (img.closest && img.closest('.nga-quote')) return;
+  const nw = img.naturalWidth | 0, nh = img.naturalHeight | 0;
+  if (!nw || !nh) return;
+  if (Math.max(nw, nh) <= SMILE_MAX_PX) return;     // 小图就该待在气泡里
+  const body = img.closest && img.closest('.p-body');
+  if (!body) return;
+  let n = img.nextSibling, tail = '';
+  while (n) {
+    if (n.nodeType === 3) tail += n.textContent;
+    else if (n.nodeType === 1 && n.tagName !== 'BR') tail += 'X';
+    n = n.nextSibling;
+  }
+  if (tail.replace(/[\s\u00a0]/g, '')) return;      // 后面还有正文，别拆
+  const media = document.createElement('div');
+  media.className = 'chat-media';
+  img.classList.remove('nga-inline-img');
+  media.appendChild(img);
+  delete img.dataset.sized;
+  img.style.width = ''; img.style.maxWidth = ''; img.style.maxHeight = '';
+  body.parentNode.insertBefore(media, body.nextSibling);
+  const rest = (body.textContent || '').replace(/[\s\u00a0]/g, '');
+  if (!rest && !body.querySelector('img,.nga-quote,.nga-video,.img-ph,.nga-collapse,.nga-smile')) body.remove();
+}
+/* 兜底纠正（与 chatifyBody 的判据同向）：[img] 贴的小贴图在渲染时还不知道尺寸，
+ * 会先按图片独立成块。图片 load 完量出来不超过表情尺寸上限、并且就是楼层末尾
+ * 那单独一张，就把它搬回上一条文字气泡里当行内表情——用户贴表情包时的观感。
+ * 大图（长图/截图）不动：它们本来就该独立成块。
+ * 后面还有段的、或图片块里有多张图的都不搬，避免打乱「文字→图→文字」的顺序。 */
+function inlineTinyImg(img) {
+  if (!img || !img.classList || !img.classList.contains('nga-img')) return;
+  if (img.dataset.kind === 'smile' || img.classList.contains('nga-inline-img')) return;
+  const nw = img.naturalWidth | 0, nh = img.naturalHeight | 0;
+  if (!nw || !nh) return;
+  if (Math.max(nw, nh) > SMILE_MAX_PX) return;              // 大图就该独立成块
+  if (img.closest('.p-body')) return;
+  const media = img.closest && img.closest('.chat-media');
+  if (!media) return;
+  if (media.querySelectorAll('img').length !== 1) return;
+  const inChat = el => !!el && el.classList && (el.classList.contains('p-body') || el.classList.contains('chat-media'));
+  if (inChat(media.nextElementSibling)) return;             // 后面还有段，别改顺序
+  const prevBody = media.previousElementSibling;
+  if (!prevBody || !prevBody.classList.contains('p-body')) return;
+  /* 认出来是表情包就正式打标（data-kind + nga-smile class），样式层按表情缩放，
+   * 和官方表情一样大，也不再参与图片宽度适配（sizeThreadImg 见到 smile 会跳过） */
+  if (typeof markSmile === 'function') markSmile(img);
+  else { img.setAttribute('data-kind', 'smile'); img.classList.add('nga-smile'); }
+  img.classList.add('nga-inline-img');
+  delete img.dataset.sized;
+  img.style.width = ''; img.style.maxWidth = ''; img.style.maxHeight = '';
+  prevBody.appendChild(img);
+  media.remove();
 }
 function postNode(p, users, meta) {
   rememberQuotePosts([p]);
@@ -1534,6 +1651,7 @@ function postNode(p, users, meta) {
         ${voteHtml(p)}
         <button class="p-act-btn p-quote-btn" data-pid="${p.pid || ''}" data-lou="${lou}" title="引用该楼层并回帖">↩ 引用</button>
         <button class="p-act-btn p-reply-btn" data-pid="${p.pid || ''}" data-lou="${lou}" title="回复该楼层">✎ 回复</button>
+        ${isMine && p.pid ? `<button class="p-act-btn p-edit-btn" data-pid="${p.pid}" data-lou="${lou}" title="编辑该楼层">✎ 编辑</button>` : ''}
         <span class="p-time">${esc(fmtTime(p.postdatetimestamp || p.postdate))}${alterHtml}</span>
       </div>
     </div>`;
@@ -1895,10 +2013,13 @@ async function openThreadPage(tid, page, targetLou, opts = {}) {
       <span class="c-btn" id="fwdImgBtn" title="生成主楼 + 最多赞的 10 条回复长图，并自动复制">🖼 图片转发</span>
       <span class="c-btn" id="replyBtn">✎ 回复</span>
       <a id="openInBrowser">在浏览器中打开</a>
+      <span class="c-btn" id="refreshThreadBtn" title="重新加载本帖（绕过缓存）">⟳ 刷新</span>
     </div>`;
   pane.appendChild(head);
   head.querySelector('#openInBrowser').addEventListener('click', () =>
     window.nga.openExternal(`${API}/read.php?tid=${tid}`));
+  head.querySelector('#refreshThreadBtn').addEventListener('click', () =>
+    openThreadPage(tid, (readState && readState.viewPage) || 1, null, { noCache: true }));
   head.querySelector('#replyBtn').addEventListener('click', () =>
     openComposer('reply', { tid, fid: (meta.fid != null ? Number(meta.fid) : null) || activeFid, subject: topicTitle, pid0: readState.pid0 }));
   head.querySelector('#backOpBtn').addEventListener('click', (ev) => backToOp(tid, ev.currentTarget));
@@ -2394,7 +2515,12 @@ document.addEventListener('click', (e) => {
 /* 图片是懒加载的：用捕获阶段的 load 事件统一处理（load 不冒泡） */
 document.addEventListener('load', (e) => {
   const t = e.target;
-  if (t && t.tagName === 'IMG' && t.classList.contains('nga-img')) sizeThreadImg(t);
+  if (t && t.tagName === 'IMG' && t.classList.contains('nga-img')) {
+    /* 先按尺寸纠正：小球图搬回气泡、大图搬出气泡；再量尺寸——顺序反了会按旧父级算宽度 */
+    inlineTinyImg(t);
+    uninlineBigImg(t);
+    sizeThreadImg(t);
+  }
 }, true);
 // reapplyImgSizes() 已搬至 images.js
 
@@ -3370,6 +3496,37 @@ $('#importCfgBtn').addEventListener('click', async () => {
     setTimeout(() => location.reload(), 600);
   } catch (err) { toast('导入失败：' + err.message); }
 });
+
+/* ---------- 打标签备份 / 恢复 ---------- */
+function refreshTagBackupState() {
+  const el = $('#tagBackupState');
+  if (!el) return;
+  const st = tagBackupState();
+  el.textContent = st.lastDay ? ('上次备份 ' + st.lastDay) : '从未备份';
+}
+$('#backupTagsBtn') && $('#backupTagsBtn').addEventListener('click', async () => {
+  try {
+    const r = await doTagBackup({});
+    if (!r.ok) toast('备份失败：' + (r.error || '未知错误'));
+    else refreshTagBackupState();
+  } catch (e) { toast('备份失败：' + e.message); }
+});
+$('#restoreTagsBtn') && $('#restoreTagsBtn').addEventListener('click', async () => {
+  try {
+    const r = await restoreTagBackup();
+    if (r.canceled) return;
+    if (!r.ok) { toast('恢复失败：' + (r.error || '未知错误')); return; }
+    try { if (typeof applyTagVisuals === 'function') applyTagVisuals(); } catch (e) {}
+    if (typeof tagNotice === 'function') tagNotice(`标签恢复完成：共 ${r.users} 个用户，更新 ${r.changed} 个。\n来源：${r.name || '备份文件'}`);
+    else toast(`标签恢复完成：共 ${r.users} 个用户，更新 ${r.changed} 个`);
+  } catch (e) { toast('恢复失败：' + e.message); }
+});
+refreshTagBackupState();
+setTimeout(() => {
+  autoTagBackupIfNeeded().then(r => {
+    if (r && r.ok) refreshTagBackupState();
+  }).catch(() => {});
+}, 2500);
 
 /* ---------- 用户历史发帖/回复（供“我的发言”共用） ---------- */
 function stripBBCode(s) {

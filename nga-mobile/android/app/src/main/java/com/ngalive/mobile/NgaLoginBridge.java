@@ -336,6 +336,17 @@ public class NgaLoginBridge {
             s.setTextZoom(100);
             s.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
+            /* v1.1.18：短信登录的人机验证是腾讯云 TCaptcha 滑块（官方页动态加载
+               turing.captcha.qcloud.com/TCaptcha.js）。TCaptcha 风控会把带 "; wv)"
+               的 WebView UA 判成风险环境，滑块转圈后直接报「人机验证失败」。
+               这里把 wv 标记抹掉，登录页按普通 Chrome 手机浏览器参与风控。 */
+            try {
+                String ua = s.getUserAgentString();
+                if (ua != null && ua.contains("; wv)")) {
+                    s.setUserAgentString(ua.replace("; wv)", ")"));
+                }
+            } catch (Exception ignored) {}
+
             /* v1.0.10：官方页自己会弹 alert()/confirm()（如「登录成功 是否返回首页」）。
                裸 WebChromeClient 的系统默认弹窗在国产 ROM 上被拉成近全屏巨型白框，
                改用公共的紧凑弹窗客户端 JsDialogWebChromeClient。 */
@@ -495,6 +506,53 @@ public class NgaLoginBridge {
 
             /* Android 9 及以下：写应用外部目录（无需额外权限） */
             java.io.File dir = new java.io.File(act.getExternalFilesDir(null), "Pictures");
+            if (!dir.exists() && !dir.mkdirs()) return "err:无法创建目录";
+            java.io.File out = new java.io.File(dir, fileName);
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+            fos.write(data);
+            fos.close();
+            return "ok:" + out.getAbsolutePath();
+        } catch (Exception e) {
+            return "err:" + (e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    /**
+     * 打标签备份：把 JSON 文本写进公共「下载 / Download」目录。
+     * Capacitor 的 Filesystem 插件在 targetSdk 34 下不认 Downloads 目录
+     * （原生 getDirectory 只有 DOCUMENTS/CACHE/EXTERNAL…），所以走 MediaStore 自己写。
+     * 返回 "ok:内部存储/Download/文件名" 或 "err:原因"。
+     */
+    @JavascriptInterface
+    public String saveTextToDownload(String name, String text) {
+        try {
+            String fileName = (name == null || name.trim().isEmpty())
+                    ? ("navega-" + System.currentTimeMillis() + ".json") : name;
+            byte[] data = (text == null ? "" : text).getBytes("UTF-8");
+            if (data.length == 0) return "err:内容为空";
+
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName);
+                cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json");
+                cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_DOWNLOADS);
+                cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                android.net.Uri uri = act.getContentResolver()
+                        .insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return "err:无法写入 Download";
+                java.io.OutputStream os = act.getContentResolver().openOutputStream(uri);
+                if (os == null) return "err:无法写入 Download";
+                os.write(data);
+                os.close();
+                cv.clear();
+                cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                act.getContentResolver().update(uri, cv, null, null);
+                return "ok:内部存储/Download/" + fileName;
+            }
+
+            /* Android 9 及以下：应用外部目录（无需额外权限） */
+            java.io.File dir = new java.io.File(act.getExternalFilesDir(null), "Download");
             if (!dir.exists() && !dir.mkdirs()) return "err:无法创建目录";
             java.io.File out = new java.io.File(dir, fileName);
             java.io.FileOutputStream fos = new java.io.FileOutputStream(out);

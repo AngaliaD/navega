@@ -333,7 +333,7 @@ function fwdReplyBody(p) {
  * 文字段各成一条独立气泡，图片独立成块（不带气泡底）。
  * 段首尾的空行/空格削掉，纯空段整条丢弃（防空白气泡）。
  * 没有图片的楼层原样返回单个气泡；引用块/表情/链接二维码都留在文字段里。 */
-function fwdChatifyBlocks(html) {
+function fwdChatifyBlocks(html, sizes) {
   const wrap = (h) => `<div class="fwd-body">${h}</div>`;
   let box;
   try {
@@ -348,24 +348,22 @@ function fwdChatifyBlocks(html) {
   const kids = Array.prototype.slice.call(box.childNodes);
   if (!kids.some(isImgNode)) return wrap(html);
   const segs = []; let cur = [];
-  /* 图片是不是「另起一段」：段首，或紧邻的上一个有效节点是 <br>。
-   * 不是的话（正文里文字后面紧跟一个表情）就留在文字气泡里当行内表情，
-   * 否则表情会被切成独立图片块、看着像跑出了聊天框（与帖子页 chatifyBody 同规则） */
-  const atParaStart = () => {
-    let p = cur.length - 1;
-    while (p >= 0 && cur[p].nodeType === 3 && !String(cur[p].textContent || '').trim()) p--;
-    if (p < 0) return true;
-    return cur[p].nodeType === 1 && cur[p].tagName === 'BR';
-  };
+  const imgOf = n => (n.matches && n.matches('img') ? n : (n.querySelector && n.querySelector('img')));
+  /* 判据与帖子页 chatifyBody 共用 ngaImgKind：表情（官方表情 / 贴表情地址的 [img] /
+   * 不超过 200px 的小贴图）留在气泡里行内排，段首也一样；图片一律独立成块。
+   * 转发图的 html 是离屏字符串，尺寸由 measureFwdImgs() 预先测好放进 sizes，
+   * 这里直接查表——查不到就按图片处理（长图为常态，不会把长图塞进气泡）。 */
   kids.forEach(n => {
     if (isImgNode(n)) {
-      if (atParaStart()) {
-        if (cur.length) { segs.push(['t', cur]); cur = []; }
-        segs.push(['i', [n]]);
-      } else {
-        const im = n.matches && n.matches('img') ? n : (n.querySelector && n.querySelector('img'));
+      const im = imgOf(n);
+      const size = im ? (sizes && sizes[im.getAttribute('src') || im.src]) : null;
+      if (ngaImgKind(im, size) === 'smile') {
+        if (im && typeof markSmile === 'function') markSmile(im);
         if (im) im.classList.add('nga-inline-img');
         cur.push(n);
+      } else {
+        if (cur.length) { segs.push(['t', cur]); cur = []; }
+        segs.push(['i', [n]]);
       }
     } else cur.push(n);
   });
@@ -384,7 +382,7 @@ function fwdChatifyBlocks(html) {
     }
     if (seg[0] === 't') {
       const txt = (el.textContent || '').replace(/\s/g, '');
-      if (!txt && !el.querySelector('.nga-quote,.nga-smile,.fwd-link-qr,.img-ph,.nga-collapse')) return;
+      if (!txt && !el.querySelector('img,.nga-quote,.nga-smile,.fwd-link-qr,.img-ph,.nga-collapse')) return;
       made.push('<div class="fwd-body">' + el.innerHTML + '</div>');
     } else {
       made.push('<div class="fwd-body fwd-imgseg">' + el.innerHTML + '</div>');
@@ -392,7 +390,7 @@ function fwdChatifyBlocks(html) {
   });
   return made.length ? made.join('') : wrap(html);
 }
-function buildForwardHtml(tid, opt, posts, meta, users, rows) {
+function buildForwardHtml(tid, opt, posts, meta, users, rows, sizes) {
   fwdPostsIdx = Array.isArray(posts) ? posts : [];   // 引用块补齐的数据源
   const t = fwdTokens();
   const esc2 = (s) => String(s == null ? '' : s)
@@ -425,7 +423,7 @@ function buildForwardHtml(tid, opt, posts, meta, users, rows) {
   const isChatSkin = (t.skin === 'wechat' || t.skin === 'chatfull');
   const bodyBlocks = (p, hot) => {
     const html = hot ? hotBody(p) : fwdPostBody(p);
-    return isChatSkin ? fwdChatifyBlocks(html) : `<div class="fwd-body">${html}</div>`;
+    return isChatSkin ? fwdChatifyBlocks(html, sizes) : `<div class="fwd-body">${html}</div>`;
   };
   const seen = new Set();
   /* 只有图里真的显示热评时，才把热评楼层排除出回复列表，避免重复；
@@ -644,7 +642,7 @@ async function forwardQuick(tid) {
   const t0 = Date.now();
   try {
     const data = await forwardPosts(tid);
-    const html = buildForwardHtml(tid, { op: true, top: true, qr: true }, data.posts, data.meta, data.users, data.rows);
+    let html = buildForwardHtml(tid, { op: true, top: true, qr: true }, data.posts, data.meta, data.users, data.rows);
     /* 提速：先把正文里的图片并发预热进会话 HTTP 缓存（截图窗口与主窗口共用同一缓存），
      * 之前最慢的一步是隐藏窗口里等图片逐张下载完 */
     const srcs = Array.from(new Set(((html.match(/<img[^>]+?src="(https?:\/\/[^"]+)"/g) || [])
@@ -656,6 +654,9 @@ async function forwardQuick(tid) {
     let html2 = html;
     try {
       const sizes = await measureFwdImgs(srcs);
+      /* 有了尺寸再建一遍：紧跟文字的大图也要独立成图片块，不能塞进文字气泡
+       * （首遍构建时图片还没测尺寸，只能按表情处理） */
+      html = buildForwardHtml(tid, { op: true, top: true, qr: true }, data.posts, data.meta, data.users, data.rows, sizes);
       html2 = fwdWideMark(html, sizes);
     } catch (e) { html2 = html; }
     const r = await window.nga.captureLongHtml({

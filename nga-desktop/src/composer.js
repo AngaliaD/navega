@@ -9,6 +9,17 @@ function openComposer(kind, ctx = {}) {
   $('#composerContent').value = ctx.prefill || '';
   $('#composerAnony').checked = false;
   $('#composerLen').textContent = '0 字';
+  /* 编辑自己的楼层：官方 modify 准备接口拉原 BBCode 回填（1.0.38） */
+  if (kind === 'edit') {
+    $('#composerTitle').textContent = `编辑发言 — ${ctx.lou === 0 ? '主楼' : '#' + ctx.lou}`;
+    $('#composerSub').textContent = '编辑成功后自动刷新本帖';
+    $('#composerSubjectRow').classList.add('hidden');
+    $('#composerSubject').value = '';
+    $('#composerContent').value = '';
+    $('#composerModal').classList.remove('hidden');
+    loadEditComposer(ctx);
+    return;
+  }
   if (kind === 'new') {
     if (activeStid) { toast('合集页只能浏览，不能发新帖'); return; }
     if (activeFid == null) { toast('请先选择一个板块再发帖'); return; }
@@ -48,6 +59,52 @@ function deepFind(obj, key, depth = 0) {
   }
   return undefined;
 }
+/* ---------- 编辑我的发言：官方 modify 准备接口拉原 BBCode（1.0.38） ----------
+ * 流程（2026-12-07 用登录 Cookie 实测确认）：
+ *   1) GET post.php?action=modify&tid=X&pid=Y&__output=8
+ *      → JSON data{content(原 BBCode), subject, attachs, auth(提交令牌), fid/tid/pid}
+ *      注意：旧写法 action=modify&pid=X（不带 tid）会返回「找不到帖子」错误页
+ *   2) 提交 POST 同地址 form{step:2, post_content, auth}，__MESSAGE[3]===200 判成功 */
+function prepErrorText(e) {
+  if (e == null) return '';
+  if (typeof e === 'string') return e;
+  if (typeof e === 'object') {
+    const v0 = e[0] != null ? String(e[0]) : '';
+    return (v0.replace(/^:/, '') || Object.values(e).map(String).join(' ')).trim();
+  }
+  return String(e);
+}
+async function loadEditComposer(ctx) {
+  const st = $('#composerStatus');
+  try {
+    if (st) { st.textContent = '正在获取原帖内容…'; st.classList.remove('composer-status-err', 'composer-status-ok'); }
+    const prep = await fetchGbkJson(`${API}/post.php?action=modify&tid=${ctx.tid}&pid=${ctx.pid}&__output=8`);
+    if (!prep) throw new Error('编辑接口返回格式异常');
+    if (prep.error) throw new Error(prepErrorText(prep.error) || '未登录或无权编辑该楼层');
+    const d = prep.data || {};
+    if (typeof d.content !== 'string') throw new Error('没有拿到原帖内容（未登录或无权编辑该楼层）');
+    composerCtx.editAuth = String(d.auth || '');
+    composerCtx.editSubject = String(d.subject || '');
+    composerCtx.editAtts = String(d.attachs || '');
+    $('#composerContent').value = d.content;
+    $('#composerLen').textContent = d.content.length + ' 字';
+    /* 主楼可改标题：subject 非空或编辑主楼时显示标题行 */
+    if ($('#composerSubjectRow')) {
+      if (d.subject || ctx.lou === 0) {
+        $('#composerSubjectRow').classList.remove('hidden');
+        $('#composerSubject').value = d.subject;
+      } else {
+        $('#composerSubjectRow').classList.add('hidden');
+        $('#composerSubject').value = '';
+      }
+    }
+    if (st) st.textContent = '编辑成功后自动刷新本帖';
+    setTimeout(() => $('#composerContent').focus(), 60);
+  } catch (err) {
+    closeComposer();
+    toast('打开编辑器失败：' + (err.message || err), 4200);
+  }
+}
 async function submitComposer() {
   if (!composerCtx) return;
   const content = $('#composerContent').value.trim();
@@ -63,26 +120,36 @@ async function submitComposer() {
   st.classList.remove('composer-status-err', 'composer-status-ok');
   st.textContent = '正在提交…';
   try {
-    // 1) 准备步骤：拿 vuid（CSRF 令牌）与 pid
-    const q = composerCtx.kind === 'new'
-      ? `fid=${composerCtx.fid}&action=new`
-      : `fid=${composerCtx.fid}&tid=${composerCtx.tid}&action=reply`;
-    const prep = await fetchGbkJson(`${API}/post.php?${q}&__output=8`);
-    if (!prep) throw new Error('准备步骤返回格式异常');
-    if (prep.error) throw new Error(Object.values(prep.error)[0] || '未登录或登录已过期');
-    const vuid = deepFind(prep.data, 'vuid');
-    const pid = deepFind(prep.data, 'pid') || composerCtx.pid0 || 0;
-    // 2) 正式发布：Form-Data POST（__inchst=UTF8 允许 UTF-8 正文）
-    const form = { step: '2', post_content: content };
-    if (composerCtx.kind === 'new') form.post_subject = subject;
-    if ($('#composerAnony').checked) form.anony = '1';
-    /* 已上传的附件（官方格式：多文件用 \t 分隔 attachments 与 attachments_check） */
-    const okAtts = COMPOSER_UP.atts.filter(a => a.attach && a.check && !a._err);
-    if (okAtts.length) {
-      form.attachments = okAtts.map(a => a.attach).join('\t');
-      form.attachments_check = okAtts.map(a => a.check).join('\t');
+    let postQ, form;
+    if (composerCtx.kind === 'edit') {
+      /* 编辑提交：POST form{step:2, post_content, auth}（2026-12-07 实测通过） */
+      form = { step: '2', post_content: content };
+      if (composerCtx.editAuth) form.auth = composerCtx.editAuth;
+      if (composerCtx.editSubject || subject) form.post_subject = subject;
+      if (composerCtx.editAtts) form.attachs = composerCtx.editAtts;
+      postQ = `action=modify&tid=${composerCtx.tid}&pid=${composerCtx.pid}`;
+    } else {
+      // 1) 准备步骤：拿 vuid（CSRF 令牌）与 pid
+      const q = composerCtx.kind === 'new'
+        ? `fid=${composerCtx.fid}&action=new`
+        : `fid=${composerCtx.fid}&tid=${composerCtx.tid}&action=reply`;
+      const prep = await fetchGbkJson(`${API}/post.php?${q}&__output=8`);
+      if (!prep) throw new Error('准备步骤返回格式异常');
+      if (prep.error) throw new Error(Object.values(prep.error)[0] || '未登录或登录已过期');
+      const vuid = deepFind(prep.data, 'vuid');
+      const pid = deepFind(prep.data, 'pid') || composerCtx.pid0 || 0;
+      // 2) 正式发布：Form-Data POST（__inchst=UTF8 允许 UTF-8 正文）
+      form = { step: '2', post_content: content };
+      if (composerCtx.kind === 'new') form.post_subject = subject;
+      if ($('#composerAnony').checked) form.anony = '1';
+      /* 已上传的附件（官方格式：多文件用 \t 分隔 attachments 与 attachments_check） */
+      const okAtts = COMPOSER_UP.atts.filter(a => a.attach && a.check && !a._err);
+      if (okAtts.length) {
+        form.attachments = okAtts.map(a => a.attach).join('\t');
+        form.attachments_check = okAtts.map(a => a.check).join('\t');
+      }
+      postQ = `${q}${vuid ? `&vuid=${encodeURIComponent(vuid)}` : ''}${composerCtx.kind === 'reply' ? `&pid=${pid}` : ''}`;
     }
-    const postQ = `${q}${vuid ? `&vuid=${encodeURIComponent(vuid)}` : ''}${composerCtx.kind === 'reply' ? `&pid=${pid}` : ''}`;
     const result = await fetchGbkJson(`${API}/post.php?__inchst=UTF8&${postQ}&__output=8`, {
       method: 'POST', form
     });
@@ -106,12 +173,18 @@ async function submitComposer() {
     }
     const kind = composerCtx.kind;
     const tid = composerCtx.tid;
+    const editPid = kind === 'edit' ? composerCtx.pid : 0;
     st.classList.add('composer-status-ok');
-    st.textContent = '✓ 发布成功';
-    toast(kind === 'reply' ? '回复成功，跳转到新楼层' : '发帖成功');
-    LOGX('info', 'post', kind === 'reply' ? '回复成功' : '发帖成功', { tid: tid || null, pid: newPid || null });
+    st.textContent = kind === 'edit' ? '✓ 编辑成功' : '✓ 发布成功';
+    toast(kind === 'edit' ? '编辑成功' : (kind === 'reply' ? '回复成功，跳转到新楼层' : '发帖成功'));
+    LOGX('info', 'post', kind === 'edit' ? '编辑发言成功' : (kind === 'reply' ? '回复成功' : '发帖成功'), { tid: tid || null, pid: newPid || editPid || null });
     closeComposer();
-    if (kind === 'reply' && tid) {
+    if (kind === 'edit') {
+      /* 编辑成功：先作废该帖本地缓存再强制刷新，把改过的楼层滚回屏幕中间并高亮 */
+      if (typeof invalidateThreadCache === 'function') invalidateThreadCache(tid);
+      refreshCurrent(true);
+      setTimeout(() => focusNewPost(editPid), 900);
+    } else if (kind === 'reply' && tid) {
       // 回帖成功：跳到最后一页（page=e 经 loadThreadData 合并出准确总页数），
       // 再把自己刚发的楼层滚到屏幕中间并高亮
       let lastPage = null;

@@ -72,7 +72,9 @@ function setupListPreview(listEl) {
         img.loading = 'lazy';
         img.onerror = () => img.remove();
         item.classList.add('has-preview');
-        item.appendChild(img);
+        /* 手机版：图放在标题下方、作者行上方（桌面版是右侧绝对定位，走 appendChild） */
+        const _meta = item.querySelector('.t-meta');
+        if (_meta) item.insertBefore(img, _meta); else item.appendChild(img);
       };
       if (cached) { apply(cached); return; }
       previewQueue.push({ tid, apply });
@@ -514,6 +516,9 @@ function sizeThreadImg(img) {
   if (!img.complete || !img.naturalWidth) return;
   if (img.dataset.sized) return;
   img.dataset.sized = '1';
+  /* 引用块里的图片由样式表缩成缩略图，整块留在气泡里；这里直接跳过，
+   * 否则写出的内联 width/height 会盖过样式表的缩略图规则 */
+  if (img.closest && img.closest('.nga-quote')) return;
   var nw = img.naturalWidth || 0;
   var avail = threadImgAvailWidth(img);
   img.style.maxWidth = '100%';
@@ -543,6 +548,9 @@ document.addEventListener('load', (e) => {
     if (!(t.closest && t.closest('.p-body'))) return;
     t.classList.add('nga-img');
   }
+  /* 先按尺寸纠正：小贴图搬回气泡、大图搬出气泡；再量尺寸——顺序反了会按旧容器算宽度 */
+  if (typeof inlineTinyImg === 'function') inlineTinyImg(t);
+  if (typeof uninlineBigImg === 'function') uninlineBigImg(t);
   sizeThreadImg(t);
 }, true);
 /* 图片还没加载完就先点开的、或懒加载被浏览器提前跳过的，插入后再补一次 */

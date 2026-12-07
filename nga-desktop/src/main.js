@@ -551,6 +551,58 @@ ipcMain.handle('create-desktop-shortcut', async (e, opts) => {
   }
 });
 
+/* ---------- 打标签备份：我的文档（静默）/ 手动另存 ----------
+ * 标签数据在 localStorage 的 ngaUserTags，纯本地；这里只负责落盘。 */
+function tagBackupName() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `navega-tags-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.json`;
+}
+ipcMain.handle('backup-tags', async (e, payload) => {
+  try {
+    const name = (payload && payload.name) || tagBackupName();
+    const text = (payload && payload.text) || '';
+    /* 默认「我的文档」，可用 backupDir 指定；静默写入不弹框 */
+    const dir = (payload && payload.backupDir) || app.getPath('documents');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+    const full = path.join(dir, name);
+    fs.writeFileSync(full, text, 'utf8');
+    return { ok: true, path: full, dir: dir };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+ipcMain.handle('backup-tags-as', async (e, payload) => {
+  try {
+    const name = (payload && payload.name) || tagBackupName();
+    const text = (payload && payload.text) || '';
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: '保存打标签备份',
+      defaultPath: path.join(app.getPath('documents'), name),
+      filters: [{ name: 'JSON 标签备份', extensions: ['json'] }]
+    });
+    if (canceled || !filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(filePath, text, 'utf8');
+    return { ok: true, path: filePath, dir: path.dirname(filePath) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+ipcMain.handle('read-tags-backup', async () => {
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: '恢复打标签备份',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON 标签备份', extensions: ['json'] }]
+    });
+    if (canceled || !filePaths || !filePaths.length) return { ok: false, canceled: true };
+    const text = fs.readFileSync(filePaths[0], 'utf8');
+    return { ok: true, text: text, name: path.basename(filePaths[0]) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
 /* ---------- 配置备份导出 / 导入 ---------- */
 ipcMain.handle('export-config', async (e, cfg) => {
   try {

@@ -664,6 +664,77 @@
     });
   }
 
+  /* ---------- 打标签备份：写 Download / 读回 ----------
+   * 数据本身在 localStorage 的 ngaUserTags（纯本地，不上传）。
+   * 文件写公共「下载 / Download」：Android 走原生 MediaStore（NgaNative.saveTextToDownload），
+   * 失败回退 Capacitor Documents；浏览器预览环境回退 <a download>。
+   * 返回 {ok, path, error}，path 是给用户看的完整位置。 */
+  async function backupTags(payload) {
+    var name = (payload && payload.name) || 'navega-tags.json';
+    var text = (payload && payload.text) || '';
+
+    /* 主通道：原生 MediaStore 写公共「下载」目录。
+       Capacitor 6 的 Filesystem 原生 getDirectory() 不认 DOWNLOADS（只有
+       DOCUMENTS/DATA/CACHE/EXTERNAL…），写 Downloads 必失败，所以走 NgaNative。 */
+    var nativeErr = '';
+    if (window.NgaNative && typeof window.NgaNative.saveTextToDownload === 'function') {
+      try {
+        var rs = String(window.NgaNative.saveTextToDownload(name, text) || '');
+        if (rs.indexOf('ok:') === 0) return { ok: true, path: rs.slice(3), dir: 'Download' };
+        if (rs.indexOf('err:') === 0) nativeErr = rs.slice(4);
+      } catch (e) { nativeErr = String((e && e.message) || e); }
+    }
+
+    /* 兜底 1：Capacitor 的 Documents 目录（公共文档，用户能在文件管理器看到） */
+    if (isNative && Filesystem) {
+      var dirs = [];
+      var D = Filesystem.Directory || {};
+      if (D.Documents) dirs.push({ dir: D.Documents, label: 'Documents' });
+      if (D.Downloads) dirs.push({ dir: D.Downloads, label: 'Download' });
+      if (!dirs.length) dirs.push({ dir: 'DOCUMENTS', label: 'Documents' });
+      for (var i = 0; i < dirs.length; i++) {
+        try {
+          var r = await Filesystem.writeFile({
+            path: name, data: text, directory: dirs[i].dir,
+            encoding: 'utf8', recursive: true
+          });
+          var p = (r && (r.uri || r.path)) || (dirs[i].label + '/' + name);
+          return { ok: true, path: p, dir: dirs[i].label };
+        } catch (e) { /* 试下一个目录 */ }
+      }
+      return { ok: false, error: nativeErr || '无法写入 Download/Documents 目录' };
+    }
+
+    /* 兜底 2：浏览器预览环境 <a download> */
+    try {
+      var blob = new Blob([text], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      return { ok: true, path: '浏览器下载目录/' + name, dir: 'Download' };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+  function readTagsBackup() {
+    return new Promise(function (res) {
+      var inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.json,application/json';
+      inp.onchange = function () {
+        var f = inp.files && inp.files[0];
+        if (!f) return res({ ok: false, canceled: true });
+        var fr = new FileReader();
+        fr.onload = function () {
+          try { res({ ok: true, text: String(fr.result), name: f.name }); }
+          catch (e) { res({ ok: false, error: '读取失败' }); }
+        };
+        fr.onerror = function () { res({ ok: false, error: '读取失败' }); };
+        fr.readAsText(f);
+      };
+      inp.click();
+    });
+  }
+
   /* ---------- 网络延迟（桌面专属，移动端给个假值） ---------- */
   var latencyCbs = [];
   async function netLatencyRefresh() { return 0; }
@@ -702,6 +773,8 @@
     setFishState: noop,                 // 摸鱼已砍
     exportConfig: exportConfig,
     importConfig: importConfig,
+    backupTags: backupTags,
+    readTagsBackup: readTagsBackup,
     onTrayFishToggle: noop,
     onMinTrayChanged: noop,
     onLoginSuccess: noop,

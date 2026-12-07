@@ -5,9 +5,17 @@
 let renderEpoch = 0;
 const BODY_CACHE = new Map();
 function invalidateBodyCache() { renderEpoch++; BODY_CACHE.clear(); }
+/* 正文指纹：编辑楼层后同一 pid 的 content 变了必须重新渲染
+   （key 只带 pid 时，编辑后刷新仍命中旧渲染结果——重启才恢复，v1.1.21 前的坑） */
+function bodyHash(s) {
+  s = s || '';
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}
 function convertCached(p) {
   const base = p.pid ? 'p' + p.pid : 'l' + (p.lou == null ? '' : p.lou) + '_' + (p._tid || activeTid || '');
-  const key = base + '#' + renderEpoch;
+  const key = base + '#' + renderEpoch + '#' + bodyHash(p.content);
   const hit = BODY_CACHE.get(key);
   if (hit !== undefined) return hit;
   const out = convertNGA(p.content);
@@ -72,6 +80,18 @@ function fillQuotePreviews(root) {
     s.className = 'q-quote-preview';
     s.textContent = text;
     wrap.appendChild(s);
+    /* 被引原文带图：取第一张 [img] 生成小缩略图（点击走原有大图查看器）。
+     * 与桌面端 fillQuotePreviews 同规则——以前手机端只在摘要里留「[图片]」字样，
+     * 引用块里看不到图（48053887 15楼 / 48056562 9楼），这里补上。 */
+    const im = /\[img(?:=[^\]]*)?\]([^\[\]]+)\[\/img\]/i.exec(String(src.content || ''));
+    if (im && im[1]) {
+      s.textContent = text.replace(/\[图片\]/g, '').trim();   // 缩略图已示图，去掉占位文字
+      const th = document.createElement('img');
+      th.className = 'nga-img';
+      th.src = absImg(im[1], settings.imgLogic === 'official');
+      th.alt = '';
+      wrap.appendChild(th);
+    }
   });
 }
 

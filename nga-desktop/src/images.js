@@ -163,6 +163,8 @@ async function savePostImage(src) {
   }
 }
 function sizeThreadImg(img) {
+  /* 表情包（.nga-smile）不算图片：尺寸由 em 规则控制，不参与宽度适配/拉宽 */
+  if (img.classList && img.classList.contains('nga-smile')) return;
   if (img.dataset.sized) return;
   if (!img.complete || !img.naturalWidth) return;
   img.dataset.sized = '1';

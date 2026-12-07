@@ -128,10 +128,14 @@ function imgHtml(src) {
   /* 统一走 fixNgaImgUrl：老帖里 http://img.nga.178.com 这类死域名会被换到 img.nga.cn，
      否则加载不出来只剩一个破损图片图标（正文末尾的旧表情最常见） */
   const u = fixNgaImgUrl(src);
+  /* [img] 里贴的也可能是表情图片地址：渲染时就定性打标（data-kind + nga-smile class），
+   * 后面排版不用再猜；class 也带上，表情缩放规则才生效，和官方表情显示一样大 */
+  const kind = isSmileUrl(u) ? 'smile' : 'photo';
+  const cls = kind === 'smile' ? 'nga-img nga-smile' : 'nga-img';
   if (fishOn('imgPh')) {
-    return `<span class="img-ph" data-imgsrc="${esc(u)}" title="点击查看图片">【图片】</span>`;
+    return `<span class="img-ph" data-kind="${kind}" data-imgsrc="${esc(u)}" title="点击查看图片">【图片】</span>`;
   }
-  return `<img class="nga-img" src="${esc(u)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
+  return `<img class="${cls}" data-kind="${kind}" src="${esc(u)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
 }
 
 /* 找最后一个「完整闭合的值」的位置：用它截断可以丢掉被切了一半的楼层对象，
@@ -225,10 +229,70 @@ function smileFile(group, name) {
 }
 function smileHtml(group, name) {
   // 问题7：隐藏表情包时用文字表达代替（如 [笑]）
-  if (fishOn('noSmile')) return `<span class="nga-smile-txt">[${esc(name)}]</span>`;
+  if (fishOn('noSmile')) return `<span class="nga-smile-txt" data-kind="smile">[${esc(name)}]</span>`;
   const f = smileFile(group, name);
-  if (f) return `<img class="nga-smile" src="${SMILE_BASE}${f}" referrerpolicy="no-referrer" loading="lazy">`;
+  if (f) return `<img class="nga-smile" data-kind="smile" src="${SMILE_BASE}${f}" referrerpolicy="no-referrer" loading="lazy">`;
   return null;
+}
+
+/* ---------- 表情白名单（NGA 官方表情是定量的，共 7 组） ----------
+ * 由 smiles.js 的 NGA_SMILES 现场摊平成「文件名集合」，判图时按地址反查：
+ * 命中就是表情，不命中就是帖子图片。比按尺寸猜可靠 —— 尺寸要等图片加载，
+ * 懒加载期间长图会被误判成表情塞进文字气泡（48056562 一楼那种）。
+ * 有人把表情图片地址直接写在 [img] 里（老帖常见 img.nga.178.com/ngabbs/post/smile/…），
+ * 路径和文件名两条都能认出来。 */
+const SMILE_PATH_RE = /\/ngabbs\/post\/smile\/|\/post\/smile\/|\/smilies\//i;
+let _smileFileSet = null;
+function smileFileSet() {
+  if (_smileFileSet) return _smileFileSet;
+  const set = new Set();
+  const all = window.NGA_SMILES || {};
+  for (const g in all) {
+    const map = all[g] && all[g].map;
+    for (const k in (map || {})) set.add(String(map[k]).toLowerCase());
+  }
+  _smileFileSet = set;
+  return set;
+}
+/* 是否表情：官方表情目录 / 表情文件名白名单 */
+function isSmileUrl(u) {
+  const s = String(u == null ? '' : u);
+  if (!s) return false;
+  if (SMILE_PATH_RE.test(s)) return true;
+  const base = (s.split(/[?#]/)[0].split('/').pop() || '').toLowerCase();
+  return !!base && smileFileSet().has(base);
+}
+
+/* ---------- 图片 vs 表情：统一判据（帖子页 chatifyBody 与转发图 fwdChatifyBlocks 共用）---------
+ * 之前只靠「段首 + 尺寸 ≤200」猜，两个方向都会错：
+ *   段首的表情被切成独立图片块（看着像跑出聊天框）；懒加载未完成的长图被当表情塞进气泡。
+ * 现在按来源定性，尺寸只做兜底：
+ *   1) [s:组:名] 或 data-kind="smile" → 表情；
+ *   2) 地址命中表情白名单 → 表情；
+ *   3) 其余 → 图片，永远独立成块（长图为常态，不等加载就知道）；
+ *   4) 兜底：量出来不超过 SMILE_MAX_PX 的小图，是用户拿 [img] 贴的「表情包」，
+ *      仍归表情，留在气泡里行内排（加载完由 inlineTinyImg 把它搬回气泡）。 */
+const SMILE_MAX_PX = 200;
+/* 把一张图正式标记为表情：data-kind + class 双标。
+ * 官方表情生成时就带标记；[img] 贴的老表情包图（附件小图）在判据命中时才补标。
+ * 补标后样式层按表情缩放（.nga-smile 的 em 高度），和官方表情显示一样大，
+ * 也不再参与图片宽度适配/拉宽——新旧表情包大小从此统一。 */
+function markSmile(img) {
+  if (!img || !img.classList || !img.setAttribute) return;
+  img.setAttribute('data-kind', 'smile');
+  img.classList.add('nga-smile');
+}
+function ngaImgKind(im, size) {
+  if (!im) return 'photo';
+  const cls = im.classList;
+  if (cls && cls.contains('nga-smile')) return 'smile';
+  if (im.getAttribute && im.getAttribute('data-kind') === 'smile') return 'smile';
+  if (isSmileUrl(im.getAttribute ? (im.getAttribute('src') || im.src || '') : '')) { markSmile(im); return 'smile'; }
+  let w = 0, h = 0;
+  if (size) { w = size.w | 0; h = size.h | 0; }
+  if (!w || !h) { w = im.naturalWidth | 0; h = im.naturalHeight | 0; }
+  if (w && h && Math.max(w, h) <= SMILE_MAX_PX) { markSmile(im); return 'smile'; }
+  return 'photo';
 }
 /* 老帖里的图片域名已经停用：img.nga.178.com 现在 DNS 直接 NXDOMAIN（不是 404），
  * *.ngacn.cc 同理。正文里凡是这个域名的表情/附件都会显示成破损图片图标。
