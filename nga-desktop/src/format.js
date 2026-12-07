@@ -19,6 +19,49 @@ function fmtTime(ts) {
   return d.getFullYear() === now.getFullYear() ? hm : `${d.getFullYear()}-${hm}`;
 }
 
+/* NGA 的 alterinfo（楼层被编辑过才有）原始形如「[E1796610328 0 0]\t」，
+ * 直接输出就是一串没意义的方括号数字。E 后面那个是最后编辑时间戳，
+ * 这里解析成「10:25 编辑」；跨天补日期，解析不出来就返回空串（宁可不显示，
+ * 也不把原始串露出来）。多段时取最后（最大）那个时间。
+ * 传入 postTs 时：编辑与发帖同一天就不重复写日期（只写「23:47 编辑」），
+ * 这样既好读，也能在 320dp 窄屏塞进底栏一行。 */
+function fmtAlter(info, postTs) {
+  const s = String(info == null ? '' : info);
+  const ts = [];
+  const re = /\[\s*E?(\d{9,11})\b[^\]]*\]/g;
+  let m;
+  while ((m = re.exec(s)) !== null) ts.push(Number(m[1]));
+  if (!ts.length) {
+    const bare = s.replace(/[\[\]\s]/g, '').replace(/^E/i, '');
+    if (!/^\d{9,11}$/.test(bare)) return '';
+    ts.push(Number(bare));
+  }
+  const sec = Math.max.apply(null, ts);
+  const d = new Date(sec * 1000);
+  if (isNaN(d.getTime()) || sec < 1e9) return '';
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  /* 发帖时间（可能是秒 / 毫秒 / "2026-12-06 21:10" 字符串），用来判断是否同一天 */
+  let pd = null;
+  {
+    let n = Number(postTs);
+    if (isFinite(n) && n > 1e9) {
+      if (n > 1e12) n = Math.floor(n / 1000);
+      pd = new Date(n * 1000);
+    } else if (typeof postTs === 'string' && postTs) {
+      const pm = postTs.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})/);
+      if (pm) pd = new Date(+pm[1], +pm[2] - 1, +pm[3], +pm[4], +pm[5]);
+    }
+    if (pd && isNaN(pd.getTime())) pd = null;
+  }
+  const sameAsPost = !!pd && pd.getFullYear() === d.getFullYear() && pd.getMonth() === d.getMonth() && pd.getDate() === d.getDate();
+  if (sameDay || sameAsPost) return `${hm} 编辑`;
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
+  return d.getFullYear() === now.getFullYear() ? `${md} 编辑` : `${d.getFullYear()}-${md} 编辑`;
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -68,10 +111,13 @@ function prettyName(n) {
 }
 
 function imgHtml(src) {
+  /* 统一走 fixNgaImgUrl：老帖里 http://img.nga.178.com 这类死域名会被换到 img.nga.cn，
+     否则加载不出来只剩一个破损图片图标（正文末尾的旧表情最常见） */
+  const u = fixNgaImgUrl(src);
   if (fishOn('imgPh')) {
-    return `<span class="img-ph" data-imgsrc="${esc(src)}" title="点击查看图片">【图片】</span>`;
+    return `<span class="img-ph" data-imgsrc="${esc(u)}" title="点击查看图片">【图片】</span>`;
   }
-  return `<img class="nga-img" src="${esc(src)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
+  return `<img class="nga-img" src="${esc(u)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
 }
 
 function lastSafeCut(s) {
@@ -162,9 +208,21 @@ function smileHtml(group, name) {
   return null;
 }
 
-function stripNgaThumb(u) {
+/* 老帖里的图片域名已经停用：img.nga.178.com 现在 DNS 直接 NXDOMAIN（不是 404），
+ * *.ngacn.cc 同理。正文里凡是这个域名的表情/附件都会显示成破损图片图标。
+ * 路径结构与 img.nga.cn 完全一致（/attachments/…），换域名即可正常加载（实测 200）。
+ * 顺带把 http:// 升到 https://：正文里大量 http 老地址，在 https 页面下会被当混合内容拦掉。 */
+function fixNgaImgUrl(u) {
   let s = String(u == null ? '' : u).replace(/\\/g, '/').trim();
-  const isNga = /^\.?\//.test(s) || /^(?:https?:)?\/\/(?:[^/]+\.)?nga\.cn\//i.test(s);
+  s = s.replace(/^(?:https?:)?\/\/(?:[^/]+\.)?(?:nga\.178\.com|ngacn\.cc)\//i, 'https://img.nga.cn/');
+  if (/^\/\/(?:[^/]+\.)?nga\.cn\//i.test(s)) s = 'https:' + s;
+  else if (/^http:\/\/(?:[^/]+\.)?nga\.cn\//i.test(s)) s = s.replace(/^http:/i, 'https:');
+  return s;
+}
+
+function stripNgaThumb(u) {
+  let s = fixNgaImgUrl(u);
+  const isNga = /^\.?\//.test(s) || /^https?:\/\/(?:[^/]+\.)?nga\.cn\//i.test(s);
   if (!isNga) return s;
   return s
     .replace(/\.(medium|thumb|small|big)\.(jpg|jpeg|png|gif|webp)(?=$|[?#])/i, '')
@@ -174,7 +232,7 @@ function stripNgaThumb(u) {
 function absImg(u, keepThumb) {
   /* keepThumb：官方图片逻辑模式下保留发帖人选的缩略图后缀（.medium.jpg 等），
    * 按官方网页的方式显示；外链图片本就不受 stripNgaThumb 影响 */
-  let src = keepThumb ? String(u == null ? '' : u).replace(/\\/g, '/').trim() : stripNgaThumb(u);
+  let src = keepThumb ? fixNgaImgUrl(u) : stripNgaThumb(u);
   if (/^https?:\/\//i.test(src)) return src;
   src = src.replace(/^\.\//, '').replace(/^\/+/, '');
   return 'https://img.nga.cn/attachments/' + src;

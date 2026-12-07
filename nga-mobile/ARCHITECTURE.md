@@ -13,7 +13,7 @@
 | `qr.js` | 231 | 二维码生成 | 二维码相关 |
 | `format.js` | 372 | BBCode→HTML：convertNGA / 表情 EMOJI / img/video html / esc / fmtTime / 用户标签 chip / tryRepairJson | 帖子内容渲染格式、表情、URL 解析 |
 | `thread-parse.js` | 590 | 帖子数据解析：loadThreadData / threadModel / fetchThreadHtml / mergeModels / parsePostArgs / 缓存 / 引用索引 / quoteDigest / fillQuotePreviews / jumpToFloor | 帖子数据加载、解析、缓存、跳楼 |
-| `skin.js` | 221 | 皮肤/设置应用：applySettings / FISH 全家 / applyPreviewSize / applySidebarScale / readIconFile | 皮肤切换、字号、预览尺寸、钓鱼伪装 |
+| `skin.js` | 221 | 皮肤/设置应用：applySettings / FISH 全家 / applyPreviewSize / applySidebarScale / readIconFile | 皮肤切换、字号、预览尺寸、摸鱼模式 |
 | `board-subs.js` | 708 | 板块列表/图标/订阅/头像：fetchBoardIndex / selectBoard / 无限滚动 / mergeSubThreads / 高清图标 / avatarOf / openSubModal | 板块列表、订阅合并、头像缓存、列表翻页 |
 | `renderer.js` | ~3037 | **胶水层**：启动 boot、顶栏/标签栏、$ 助手、ngaGet 网络层、toast/uiConfirm、openThread/openThreadPage 渲染主流程、chatifyBody 切段、postNode、翻页/手势、跳转面板、消息弹窗入口、帮助/关于 | 启动逻辑、帖子页主流程、返回栈、转场 |
 | `msg-ui.js` | 534 | 消息/提醒 UI：openMsgModal / renderPmList / renderConv / applyNotiUI / pushNotiCard / markAllMsgRead | 消息弹窗、私信界面、通知卡片 |

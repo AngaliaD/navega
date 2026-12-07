@@ -86,7 +86,7 @@
     <div class="tb-left">
       <div class="tb-logo">Navega Mobile</div>
     </div>
-    <!-- 伪装皮肤的功能区（WPS 伪装皮肤时显示） -->
+    <!-- WPS 皮肤的功能区（WPS 皮肤时显示） -->
     <div class="ribbon-tabs" id="ribbonTabs">
       <span class="rt">文件</span><span class="rt rt-on">开始</span><span class="rt">插入</span><span class="rt">绘图</span><span class="rt">公式</span><span class="rt">数据</span><span class="rt">审阅</span><span class="rt">视图</span><span class="rt">帮助</span>
     </div>
@@ -100,7 +100,7 @@
     </div>
   </header>
 
-  <!-- 伪装皮肤的公式栏（WPS 伪装皮肤时显示） -->
+  <!-- WPS 皮肤的公式栏（WPS 皮肤时显示） -->
   <div class="fx-bar" id="fxBar">
     <span class="fx-icon">fx</span>
     <span class="fx-content" id="fxContent">请选择板块</span>
@@ -120,7 +120,7 @@
           <a class="head-link" id="subListBtn" title="查看子板块">子板块</a>
         </span>
       </div>
-      <!-- 网格伪装的列头（WPS 伪装皮肤时显示） -->
+      <!-- WPS 皮肤的列头（WPS 皮肤时显示） -->
       <div class="grid-head" id="gridHead"><span class="g-corner"></span><span class="g-col">A</span><span class="g-col g-wide">B</span><span class="g-col">C</span></div>
       <div id="threadList" class="thread-list">
         <div class="placeholder" id="threadPlaceholder">↑ 点击上方标签选择板块</div>
@@ -142,7 +142,7 @@
 
   <!-- 移动端页面（登录页/主页/返回栏）由 mobile-ui.js 动态构建 -->
 
-  <!-- 伪装皮肤的假状态栏（WPS 伪装皮肤 + 摸鱼状态栏开启时显示） -->
+  <!-- WPS 皮肤的假状态栏（WPS 皮肤 + 摸鱼状态栏开启时显示） -->
   <div class="status-bar" id="statusBar">
     <span class="st-mode">就绪</span>
     <span class="st-sep"></span>
@@ -153,7 +153,7 @@
     <span class="st-zoom">100%</span>
   </div>
 
-  <!-- 伪装皮肤的底部工作表标签（WPS 伪装皮肤时显示） -->
+  <!-- WPS 皮肤的底部工作表标签（WPS 皮肤时显示） -->
   <div class="sheet-bar" id="sheetBar">
     <div class="sheet-tabs" id="sheetTabs"></div>
     <button class="sheet-add" id="sheetAddBtn" title="添加板块（新建工作表）">＋</button>
@@ -350,13 +350,13 @@
           <div class="log-tip">两种提醒可同时勾选；都不勾选时只显示顶栏「消息」按钮上的红点。</div>
         </div>
         <div class="set-section set-fish" data-page="fish">
-          <div class="set-label">摸鱼模式 <span class="set-fish-tip">窗口标题 / 图标伪装对所有皮肤可用 · 其余伪装项仅 WPS 皮肤 · 总开关=全开全关</span></div>
+          <div class="set-label">摸鱼模式 <span class="set-fish-tip">窗口标题 / 图标替换对所有皮肤可用 · 其余细化项仅 WPS 皮肤 · 总开关=全开全关</span></div>
           <label class="check-opt fish-master"><input type="checkbox" id="fishMaster"> <b>摸鱼总开关</b>（勾选→下方全部勾选；取消→全部取消）</label>
           <label class="check-opt fish-master"><input type="checkbox" id="fishCustom"> <b>自定义摸鱼开关</b>（带记忆：记住你勾选的功能，关闭后再开自动恢复）</label>
           <div class="fish-subs" id="fishSubs">
-            <label class="check-opt"><input type="checkbox" id="fishTitle"> 标题伪装</label>
+            <label class="check-opt"><input type="checkbox" id="fishTitle"> 标题替换</label>
             <div class="fish-title-custom"><input type="text" id="fishDocInput" maxlength="60" placeholder="自定义假标题，如：三季度报表.xlsx（留空=随机）"></div>
-            <label class="check-opt"><input type="checkbox" id="fishIcon"> 窗口 / 任务栏 / 托盘图标伪装<span class="fish-any-tip">全皮肤可用</span></label>
+            <label class="check-opt"><input type="checkbox" id="fishIcon"> 窗口 / 任务栏 / 托盘图标替换<span class="fish-any-tip">全皮肤可用</span></label>
             <div class="fish-icon-box" id="fishIconBox">
               <div class="fish-icon-grid" id="fishIconGrid"></div>
               <div class="fish-icon-foot">
@@ -374,11 +374,11 @@
           </div>
         </div>
         <div class="set-section" data-page="desktop">
-          <div class="set-label">桌面快捷方式 <span class="set-fish-tip">按当前假名与图标，在桌面生成一个伪装快捷方式</span></div>
+          <div class="set-label">桌面快捷方式 <span class="set-fish-tip">按当前假名与图标，在桌面生成一个替换外观的快捷方式</span></div>
           <div class="fav-tools">
             <button class="tool-btn" id="createShortcutBtn">创建桌面快捷方式</button>
           </div>
-          <div class="log-tip">快捷方式名称取「窗口标题假名」，图标取当前任务栏伪装图标；未开伪装时用软件名。</div>
+          <div class="log-tip">快捷方式名称取「窗口标题假名」，图标取当前任务栏替换图标；未开启时用软件名。</div>
         </div>
         <div class="set-section" data-page="data">
           <div class="set-label">接入点域名<span id="apiDomainVal" class="set-val">bbs.nga.cn</span></div>
@@ -419,7 +419,7 @@
           </div>
           <div class="repo-row">
             <span class="repo-label">开源仓库</span>
-            <button class="repo-box" id="repoCopyBtn" title="点击复制">https://github.com/AngaliaD/navega</button>
+            <button class="repo-box" id="repoCopyBtn" title="点击复制" data-url="https://github.com/AngaliaD/navega"><span class="repo-url">https://github.com/AngaliaD/navega</span><span class="repo-act"><svg class="repo-ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5"></path></svg><span class="repo-act-txt">复制</span></span></button>
           </div>
         </div>
         <div class="set-version" id="setVersionRow">Navega Mobile <span id="setVerTxt"></span></div>

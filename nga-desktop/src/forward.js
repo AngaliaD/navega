@@ -220,6 +220,16 @@ body{background:#fafafa;letter-spacing:.1px;color:#19191a}
    图片块不带气泡底、不拉宽；相邻气泡之间留 6px 间距 */
 .fwd-main .fwd-body + .fwd-body{margin-top:${px(6)}}
 .fwd-row .fwd-body.fwd-imgseg{background:none;padding:0;width:auto;min-width:0;max-width:100%}
+/* 行内表情（fwdChatifyBlocks 打了 .nga-inline-img）：图片默认 block 会被顶到下一行、
+   看着像跑出气泡，这里按行内元素跟着文字排 */
+.fwd-row .fwd-body img.nga-inline-img{display:inline-block;vertical-align:middle;margin:0 2px}
+/* wide 楼层（含静态大图）走 float 布局，正文默认 clear:both 贴到最左，
+   和昵称、其他楼层对不齐；这里补上与「头像 44 + gap」相同的左缩进。
+   图片块同样缩进（用户 2026-12-07：有的图片没有左边缩进），大图改为占满气泡宽度，
+   不再往左突破到屏幕边缘 */
+.fwd-row.fwd-wide .fwd-body:not(.fwd-imgseg){margin-left:calc(44px + ${px(10)})}
+.fwd-row.fwd-wide .fwd-body.fwd-imgseg{margin-left:calc(44px + ${px(10)});width:auto;max-width:calc(100% - 44px - ${px(10)})}
+.fwd-row.fwd-wide .fwd-body.fwd-imgseg img.fwd-img-wide{width:100%;max-width:100%;margin-left:0;margin-right:0}
 ` : ''}
 `;
 }
@@ -338,10 +348,25 @@ function fwdChatifyBlocks(html) {
   const kids = Array.prototype.slice.call(box.childNodes);
   if (!kids.some(isImgNode)) return wrap(html);
   const segs = []; let cur = [];
+  /* 图片是不是「另起一段」：段首，或紧邻的上一个有效节点是 <br>。
+   * 不是的话（正文里文字后面紧跟一个表情）就留在文字气泡里当行内表情，
+   * 否则表情会被切成独立图片块、看着像跑出了聊天框（与帖子页 chatifyBody 同规则） */
+  const atParaStart = () => {
+    let p = cur.length - 1;
+    while (p >= 0 && cur[p].nodeType === 3 && !String(cur[p].textContent || '').trim()) p--;
+    if (p < 0) return true;
+    return cur[p].nodeType === 1 && cur[p].tagName === 'BR';
+  };
   kids.forEach(n => {
     if (isImgNode(n)) {
-      if (cur.length) { segs.push(['t', cur]); cur = []; }
-      segs.push(['i', [n]]);
+      if (atParaStart()) {
+        if (cur.length) { segs.push(['t', cur]); cur = []; }
+        segs.push(['i', [n]]);
+      } else {
+        const im = n.matches && n.matches('img') ? n : (n.querySelector && n.querySelector('img'));
+        if (im) im.classList.add('nga-inline-img');
+        cur.push(n);
+      }
     } else cur.push(n);
   });
   if (cur.length) segs.push(['t', cur]);

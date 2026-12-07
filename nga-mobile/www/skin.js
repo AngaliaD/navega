@@ -1,14 +1,14 @@
 /* skin.js —— 皮肤 / 设置应用域（v1.0.83 A第5轮自 renderer.js 搬入，逐字原样） */
 
-/* 皮肤顺序：微信 → NGA 黄 → NGA 黄·全局 → WPS 伪装
+/* 皮肤顺序：微信 → NGA 黄 → NGA 黄·全局 → WPS 表格
    WPS 仍由 mobile-ui.js 的 stripPCOnly() 在手机端移除。 */
 const THEMES = ['chatfull', 'yellow'];
 const FISH_DEFAULTS = { master: false, custom: false, noSmile: true, alias: true, imgPh: true, mono: true, title: false, hideAv: false, icon: false, iconId: 'wps', iconData: '', customDoc: '客户资料' };
 const FISH_FLAGS = ['noSmile', 'alias', 'imgPh', 'mono', 'title', 'hideAv', 'icon'];
-/* 运行时伪装状态镜像（跟随任务栏当前显示的标题/图标，供桌面快捷方式使用） */
+/* 运行时摸鱼状态镜像（跟随任务栏当前显示的标题/图标，供桌面快捷方式使用） */
 const FISH_RUNTIME = { lastDoc: '', lastIcon: false };
 const FISH_ID_KEY = { fishTitle: 'title', fishMono: 'mono', fishAlias: 'alias', fishImgPh: 'imgPh', fishNoSmile: 'noSmile', fishHideAv: 'hideAv', fishIcon: 'icon' };
-/* 图标伪装可选图标（assets/fish/*.png） */
+/* 图标替换可选图标（assets/fish/*.png） */
 const FISH_ICONS = [
   { id: 'wps', name: '绿色表格' },
   { id: 'excel', name: '电子表格' },
@@ -34,7 +34,7 @@ const PREVIEW_BASE = [92, 66, 104];
 function saveSettings() { localStorage.setItem('ngaSettings', JSON.stringify(settings)); }
 
 /* ---------- 皮肤与字号 + 摸鱼模式 ---------- */
-// 摸鱼功能：窗口标题伪装 / 图标伪装对所有皮肤可用，其余（脱敏/占位/文字图标…）仅 WPS 伪装皮肤
+// 摸鱼功能：窗口标题替换 / 图标替换对所有皮肤可用，其余（脱敏/占位/文字图标…）仅 WPS 皮肤
 const FISH_GLOBAL = ['title', 'icon'];
 function fishAvailable() { return settings.theme === 'wps'; }
 function fishOn(flag) {
@@ -94,7 +94,7 @@ function applyFishUI() {
   document.body.classList.toggle('fish-imgph', fishOn('imgPh'));
   // 问题5：WPS 皮肤下底部假状态栏自动开启（不再受子开关控制）
   document.body.classList.toggle('fish-status', settings.theme === 'wps');
-  // 同步到主进程：窗口标题 + 任务栏/托盘图标（跟随皮肤或图标伪装）+ 托盘菜单状态
+  // 同步到主进程：窗口标题 + 任务栏/托盘图标（跟随皮肤或图标替换）+ 托盘菜单状态
   const on = fishOn('title');
   const cd = (settings.fish.customDoc || '').trim();
   const doc = cd || FISH_DOCS[Math.floor(Math.random() * FISH_DOCS.length)];
@@ -109,8 +109,8 @@ function applyFishUI() {
   FISH_RUNTIME.lastIcon = fishOn('icon');
 }
 /* 摸鱼区控件可用性（v2.4）：
- * - 窗口标题 / 图标伪装：所有皮肤都能勾选（总开关开启时锁定）
- * - 其余伪装项：仅 WPS 伪装皮肤可用
+ * - 窗口标题 / 图标替换：所有皮肤都能勾选（总开关开启时锁定）
+ * - 其余细化项：仅 WPS 皮肤可用
  * - 总开关开启：子开关全部勾选并锁定（取消总开关即可解锁） */
 function syncFishControls() {
   const ok = fishAvailable();
@@ -195,7 +195,7 @@ function applySettings() {
   invalidateBodyCache();
 }
 
-/* 图标伪装：上传自定义图标（统一裁成 256×256 PNG，避免 localStorage 过大） */
+/* 图标替换：上传自定义图标（统一裁成 256×256 PNG，避免 localStorage 过大） */
 function readIconFile(file) {
   return new Promise((res, rej) => {
     const fr = new FileReader();

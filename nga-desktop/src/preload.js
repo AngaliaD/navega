@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('nga', {
   ngaUpload: (payload) => ipcRenderer.invoke('nga-upload', payload),
   /* 右键保存图片（主进程弹保存框，支持记忆上次目录） */
   saveImageFile: (payload) => ipcRenderer.invoke('save-image-file', payload),
-  /* 创建桌面快捷方式（名称=假名，图标=当前伪装图标） */
+  /* 创建桌面快捷方式（名称=假名，图标=当前替换图标） */
   createDesktopShortcut: (opts) => ipcRenderer.invoke('create-desktop-shortcut', opts),
   /* 接入点域名：渲染层启动/改设置时同步到主进程（cookie/延迟监测跟随） */
   setApiDomain: (url) => ipcRenderer.invoke('set-api-domain', url).catch(() => null),

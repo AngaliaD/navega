@@ -656,7 +656,7 @@ body.m-board .head-hint .head-link, body.m-board .head-hint .head-sep { display:
 #bossBtn, .net-badge, .st-drag { display: none !important; }
 ::selection { background: rgba(var(--m-act-rgb, 46, 109, 164), .25); }
 
-/* ---------- WPS 伪装皮肤手机端兜底：伪装部件在任何视图都绝不显示 ---------- */
+/* ---------- WPS 皮肤手机端兜底：WPS 部件在任何视图都绝不显示 ---------- */
 body.theme-wps .ribbon-tabs, body.theme-wps .fx-bar, body.theme-wps .grid-head,
 body.theme-wps .sheet-bar, body.theme-wps .sys-titlebar, body.theme-wps .status-bar,
 body.theme-wps .fake-titlebar { display: none !important; pointer-events: none !important; }
@@ -896,6 +896,18 @@ body.theme-wechat .post.mine .p-head { justify-content: space-between; margin-le
 .p-foot .p-time { display: none; }
 .p-foot { margin-top: 7px; gap: 8px; flex-wrap: nowrap; }
 .p-foot .p-act-btn, .p-foot .pv-btn { font-size: 12.5px; }
+/* 楼层被编辑过：底栏「回复」右侧、整行最右边显示「10:25 编辑」 */
+.p-foot .p-alter {
+  flex: none;
+  margin-left: auto;
+  align-self: center;
+  padding-left: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--m-text-3, #93a0ad);
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
 .post.op { background: color-mix(in srgb, var(--nga-accent, #c8a064) 6%, var(--m-panel)); }
 
 /* ============================================================
@@ -1303,27 +1315,45 @@ body.m-thread ::-webkit-scrollbar { width: 0; height: 0; }
   background: var(--m-bg); color: var(--m-text);
 }
 #settingsModal .fav-tools .tool-btn:active { background: var(--m-blue-light); }
-/* 开源仓库：点击复制 */
+/* 开源仓库：点击复制（分段胶囊：左地址 + 右「复制」块，全部走 --m-* 主题变量）
+   手机屏窄，标签单独一行、胶囊占满整行，保证完整 https:// 地址不被截断 */
 #settingsModal .repo-row {
-  display: flex; align-items: center; gap: 10px;
+  display: block;
   padding: 0 14px 12px;
 }
-#settingsModal .repo-label { font-size: 14px; color: var(--m-text-2); flex: none; }
+#settingsModal .repo-label {
+  display: block; font-size: 14px; color: var(--m-text-2);
+  margin-bottom: 6px;
+}
 #settingsModal .repo-box {
-  min-width: 0; height: auto;
-  width: fit-content;
-  display: inline-flex; align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--m-line); border-radius: 11px;
+  width: 100%; max-width: 100%; height: 40px;
+  display: flex; align-items: stretch;
+  padding: 0; border: 1px solid var(--m-line); border-radius: 999px;
   background: var(--m-bg); color: var(--m-text);
-  font-size: 13.5px; letter-spacing: .2px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  text-align: left;
-  cursor: pointer;
+  overflow: hidden; cursor: pointer;
+  text-align: left; white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
-#settingsModal .repo-box:active { background: var(--m-blue-light); }
-#settingsModal .repo-box.repo-done { background: var(--m-blue-light); }
+#settingsModal .repo-url {
+  min-width: 0; flex: 1 1 auto;
+  display: block;
+  padding: 0 8px 0 12px;
+  line-height: 38px;
+  font-size: 12.5px; letter-spacing: .1px; color: var(--m-text-2);
+  overflow: hidden; text-overflow: ellipsis;
+}
+#settingsModal .repo-act {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 0 10px;
+  border-left: 1px solid var(--m-line);
+  background: var(--m-blue-light); color: var(--m-blue);
+  font-size: 12.5px;
+}
+#settingsModal .repo-ic { flex: none; }
+#settingsModal .repo-act-txt { line-height: 1; }
+#settingsModal .repo-box:active .repo-act { background: var(--m-blue); color: #fff; }
+#settingsModal .repo-box.repo-done .repo-act { background: var(--m-blue); color: #fff; }
 /* 接入点域名：输入框 + 恢复默认（全部走 --m-* 主题变量，三套皮肤自动适配） */
 #settingsModal .api-row {
   display: flex; align-items: center; gap: 10px;

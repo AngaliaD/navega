@@ -56,7 +56,7 @@ function applyFishUI() {
   document.body.classList.toggle('fish-imgph', fishOn('imgPh'));
   // 问题5：WPS 皮肤下底部假状态栏自动开启（不再受子开关控制）
   document.body.classList.toggle('fish-status', settings.theme === 'wps');
-  // 同步到主进程：窗口标题 + 任务栏/托盘图标（跟随皮肤或图标伪装）+ 托盘菜单状态
+  // 同步到主进程：窗口标题 + 任务栏/托盘图标（跟随皮肤或图标替换）+ 托盘菜单状态
   const on = fishOn('title');
   const cd = (settings.fish.customDoc || '').trim();
   const doc = cd || FISH_DOCS[Math.floor(Math.random() * FISH_DOCS.length)];

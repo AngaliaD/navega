@@ -19,6 +19,48 @@ function fmtTime(ts) {
   const hm = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return d.getFullYear() === now.getFullYear() ? hm : `${d.getFullYear()}-${hm}`;
 }
+/* NGA 的 alterinfo（楼层被编辑过才有）原始形如「[E1796610328 0 0]\t」，
+ * 直接输出就是一串没意义的方括号数字。E 后面那个是最后编辑时间戳，
+ * 这里解析成「10:25 编辑」；跨天补日期，解析不出来就返回空串（宁可不显示，
+ * 也不把原始串露出来）。多段时取最后（最大）那个时间。
+ * 传入 postTs 时：编辑与发帖同一天就不重复写日期（只写「23:47 编辑」），
+ * 这样既好读，也能在 320dp 窄屏塞进底栏一行。 */
+function fmtAlter(info, postTs) {
+  const s = String(info == null ? '' : info);
+  const ts = [];
+  const re = /\[\s*E?(\d{9,11})\b[^\]]*\]/g;
+  let m;
+  while ((m = re.exec(s)) !== null) ts.push(Number(m[1]));
+  if (!ts.length) {
+    const bare = s.replace(/[\[\]\s]/g, '').replace(/^E/i, '');
+    if (!/^\d{9,11}$/.test(bare)) return '';
+    ts.push(Number(bare));
+  }
+  const sec = Math.max.apply(null, ts);
+  const d = new Date(sec * 1000);
+  if (isNaN(d.getTime()) || sec < 1e9) return '';
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  /* 发帖时间（可能是秒 / 毫秒 / "2026-12-06 21:10" 字符串），用来判断是否同一天 */
+  let pd = null;
+  {
+    let n = Number(postTs);
+    if (isFinite(n) && n > 1e9) {
+      if (n > 1e12) n = Math.floor(n / 1000);
+      pd = new Date(n * 1000);
+    } else if (typeof postTs === 'string' && postTs) {
+      const pm = postTs.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})/);
+      if (pm) pd = new Date(+pm[1], +pm[2] - 1, +pm[3], +pm[4], +pm[5]);
+    }
+    if (pd && isNaN(pd.getTime())) pd = null;
+  }
+  const sameAsPost = !!pd && pd.getFullYear() === d.getFullYear() && pd.getMonth() === d.getMonth() && pd.getDate() === d.getDate();
+  if (sameDay || sameAsPost) return `${hm} 编辑`;
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
+  return d.getFullYear() === now.getFullYear() ? `${md} 编辑` : `${d.getFullYear()}-${md} 编辑`;
+}
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -83,10 +125,13 @@ function tagChipsHtml(uid) {
 
 /* 顶层图片显示：摸鱼模式下变占位符，点击弹出查看 */
 function imgHtml(src) {
+  /* 统一走 fixNgaImgUrl：老帖里 http://img.nga.178.com 这类死域名会被换到 img.nga.cn，
+     否则加载不出来只剩一个破损图片图标（正文末尾的旧表情最常见） */
+  const u = fixNgaImgUrl(src);
   if (fishOn('imgPh')) {
-    return `<span class="img-ph" data-imgsrc="${esc(src)}" title="点击查看图片">【图片】</span>`;
+    return `<span class="img-ph" data-imgsrc="${esc(u)}" title="点击查看图片">【图片】</span>`;
   }
-  return `<img class="nga-img" src="${esc(src)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
+  return `<img class="nga-img" src="${esc(u)}" referrerpolicy="no-referrer" loading="lazy" decoding="async">`;
 }
 
 /* 找最后一个「完整闭合的值」的位置：用它截断可以丢掉被切了一半的楼层对象，
@@ -185,13 +230,24 @@ function smileHtml(group, name) {
   if (f) return `<img class="nga-smile" src="${SMILE_BASE}${f}" referrerpolicy="no-referrer" loading="lazy">`;
   return null;
 }
+/* 老帖里的图片域名已经停用：img.nga.178.com 现在 DNS 直接 NXDOMAIN（不是 404），
+ * *.ngacn.cc 同理。正文里凡是这个域名的表情/附件都会显示成破损图片图标。
+ * 路径结构与 img.nga.cn 完全一致（/attachments/…），换域名即可正常加载（实测 200）。
+ * 顺带把 http:// 升到 https://：正文里大量 http 老地址，在 https 页面下会被当混合内容拦掉。 */
+function fixNgaImgUrl(u) {
+  let s = String(u == null ? '' : u).replace(/\\/g, '/').trim();
+  s = s.replace(/^(?:https?:)?\/\/(?:[^/]+\.)?(?:nga\.178\.com|ngacn\.cc)\//i, 'https://img.nga.cn/');
+  if (/^\/\/(?:[^/]+\.)?nga\.cn\//i.test(s)) s = 'https:' + s;
+  else if (/^http:\/\/(?:[^/]+\.)?nga\.cn\//i.test(s)) s = s.replace(/^http:/i, 'https:');
+  return s;
+}
 /* NGA 正文里的图片 URL 常带缩略图后缀（.medium.jpg / .thumb.jpg / .640x0.jpg 等），
  * 网页版靠 JS 换成原图；第三方客户端必须自己去掉，否则显示和点开都是模糊小图
  * （实测 .medium.jpg=640px，原图 .webp=2970px）。
  * 只处理 NGA 自身图片（相对路径或 img.nga.cn 域名），外链图片原样保留。 */
 function stripNgaThumb(u) {
-  let s = String(u == null ? '' : u).replace(/\\/g, '/').trim();
-  const isNga = /^\.?\//.test(s) || /^(?:https?:)?\/\/(?:[^/]+\.)?nga\.cn\//i.test(s);
+  let s = fixNgaImgUrl(u);
+  const isNga = /^\.?\//.test(s) || /^https?:\/\/(?:[^/]+\.)?nga\.cn\//i.test(s);
   if (!isNga) return s;
   return s
     .replace(/\.(medium|thumb|small|big)\.(jpg|jpeg|png|gif|webp)(?=$|[?#])/i, '')

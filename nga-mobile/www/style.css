@@ -113,7 +113,7 @@ body.theme-yellowfull {
   --hot-head-line: #e8d29b;
   --hot-sub: #8a7440;
 }
-/* 皮肤：WPS 表格伪装（参照 WPS：亮绿色 + 白色界面，绿少白多；摸鱼模式唯一指定皮肤） */
+/* 皮肤：WPS 表格皮肤（参照 WPS：亮绿色 + 白色界面，绿少白多；摸鱼模式唯一指定皮肤） */
 body.theme-wps {
   /* 转发图：WPS 绿顶栏 + 白卡，分组标题栏用浅绿压深一档 */
   --fwd-page: #eef2ef;
@@ -310,7 +310,7 @@ body {
 body.theme-yellow .tb-logo, body.theme-yellowfull .tb-logo { color: #3d3115; background: rgba(0,0,0,.12); }
 body.theme-wps .tb-logo { background: rgba(0,0,0,.22); color: #fff; }
 body.theme-wechat .tb-logo { background: #d9d9d9; color: #555; }
-/* 伪装皮肤的功能区标签 */
+/* WPS 皮肤的功能区标签 */
 .ribbon-tabs {
   display: none;
   align-items: flex-end;
@@ -319,11 +319,11 @@ body.theme-wechat .tb-logo { background: #d9d9d9; color: #555; }
   padding-bottom: 2px;
 }
 body.theme-wps .ribbon-tabs { display: flex; }
-/* 伪装皮肤的板块标签移回顶部标题栏（与功能区并排） */
+/* WPS 皮肤的板块标签移回顶部标题栏（与功能区并排） */
 body.theme-wps .tab-scroll-wrap { max-width: 46%; }
 body.theme-wps .title-tabs { max-width: none; }
 body.theme-wps .ribbon-tabs { flex: none; overflow: hidden; }
-/* WPS 伪装：板块区正常显示（保留收藏标签栏与帖子列表） */
+/* WPS 表格：板块区正常显示（保留收藏标签栏与帖子列表） */
 body.theme-wps .ribbon-tabs .rt { pointer-events: none; opacity: .72; }
 .rt {
   padding: 10px 12px 8px;
@@ -448,7 +448,7 @@ body.theme-yellow .tb-user, body.theme-yellowfull .tb-user { color: #3d3115; bac
 body.theme-wps .tb-user { background: var(--hover); color: var(--text); border: 1px solid var(--line); }
 body.theme-wechat .tb-user { background: #e3e3e3; color: #333; }
 
-/* ---------- 公式栏（伪装皮肤） ---------- */
+/* ---------- 公式栏（WPS 皮肤） ---------- */
 .fx-bar {
   display: none;
   flex: none;
@@ -503,7 +503,7 @@ body.theme-wps .fx-bar { display: flex; }
 .head-link { color: var(--nga-blue); cursor: pointer; font-size: 11.5px; }
 .head-link:hover { text-decoration: underline; }
 
-/* 网格列头（伪装皮肤） */
+/* 网格列头（WPS 皮肤） */
 .grid-head {
   display: none;
   flex: none;
@@ -530,7 +530,7 @@ body.theme-wps .grid-head { display: flex; }
   cursor: pointer;
   position: relative;
 }
-/* 伪装皮肤：行号栏 */
+/* WPS 皮肤：行号栏 */
 body.theme-wps .thread-list { counter-reset: xlsrow; }
 body.theme-wps .thread-item::before {
   counter-increment: xlsrow;
@@ -642,7 +642,7 @@ body.theme-wps .thread-item { padding-left: 44px; }
 .list-pager button:not(:disabled):hover { color: var(--nga-blue); border-color: var(--nga-blue); }
 .list-pager span { font-size: 12px; color: var(--text-2); min-width: 64px; text-align: center; }
 
-/* ---------- 底部工作表标签（伪装皮肤） ---------- */
+/* ---------- 底部工作表标签（WPS 皮肤） ---------- */
 .sheet-bar {
   display: none;
   flex: none;
@@ -1190,7 +1190,7 @@ body.theme-wechat .page-divider { color: #b8b8b8; font-size: 11px; font-weight: 
 }
 .confirm-btns .tool-btn { height: 32px; padding: 0 20px; }
 
-/* 伪装皮肤隐藏头像（设置开关） */
+/* WPS 皮肤隐藏头像（设置开关） */
 body.theme-wps.disguise-noav .p-side { display: none; }
 
 /* ---------- 用户资料浮窗 ---------- */
@@ -1673,7 +1673,7 @@ body.fish.fish-imgph .t-preview { display: none; }
 .img-ph::before { content: "🖼"; font-size: 14px; filter: grayscale(1); opacity: .75; }
 .img-ph:hover { background: #e3e8eb; border-color: var(--nga-blue); color: var(--nga-blue); }
 
-/* ---------- 假状态栏（WPS 伪装皮肤 + fishStatus） ---------- */
+/* ---------- 假状态栏（WPS 皮肤 + fishStatus） ---------- */
 .status-bar {
   display: none;
   flex: none;
@@ -1923,7 +1923,7 @@ body.fish.fish-nosmile .nga-smile { display: none; }
 .head-refresh:active { transform: rotate(180deg); }
 .head-refresh:disabled { opacity: .45; cursor: default; }
 
-/* ============ 摸鱼：图标伪装选择 ============ */
+/* ============ 摸鱼：图标替换选择 ============ */
 .fish-icon-box {
   margin: 2px 0 8px 22px;
   padding: 9px 10px 8px;
@@ -2059,7 +2059,7 @@ body.fish.fish-nosmile .nga-smile { display: none; }
 .jp-foot { display: flex; justify-content: flex-end; padding-top: 2px; }
 .jp-foot .c-btn.hidden { display: none; }
 /* 提示条更紧凑 */
-/* 摸鱼：全皮肤可用的两个伪装项打个小标 */
+/* 摸鱼：全皮肤可用的两个细化项打个小标 */
 .fish-any-tip {
   display: inline-block; margin-left: 6px; padding: 0 5px;
   font-size: 10.5px; line-height: 15px; border-radius: 3px;

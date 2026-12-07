@@ -2853,7 +2853,7 @@
    * （本脚本在 renderer.js 之后加载，此时其事件绑定已完成，移除节点安全）
    * ============================================================ */
   function stripPCOnly() {
-    /* WPS 伪装皮肤：手机上无意义且会把界面搞成空白 → 直接砍掉 */
+    /* WPS 皮肤：手机上无意义且会把界面搞成空白 → 直接砍掉 */
     Array.prototype.forEach.call(
       document.querySelectorAll('#settingsModal input[name=theme]'),
       function (r) {

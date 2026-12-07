@@ -46,7 +46,7 @@ let API = (() => {
 })();
 const INDEX_URL = 'https://img4.nga.cn/proxy/cache_attach/bbs_index_data.js';
 const SMILE_BASE = 'https://img4.nga.cn/ngabbs/post/smile/';
-const APP_VERSION = '1.0.29';
+const APP_VERSION = '1.0.32';
 /* 正文渲染缓存：同一楼来回滚动/重渲染时不重复跑 40+ 次正则。
  * key 带 renderEpoch，改皮肤或摸鱼设置时整批作废（imgPh / mono 会改变输出）。 */
 let renderEpoch = 0;
@@ -62,14 +62,14 @@ function convertCached(p) {
   BODY_CACHE.set(key, out);
   return out;
 }
-/* 皮肤顺序：微信（默认）→ NGA 黄 → NGA 黄·全局 → WPS 伪装 */
+/* 皮肤顺序：微信（默认）→ NGA 黄 → NGA 黄·全局 → WPS 表格 */
 const THEMES = ['wechat', 'yellow', 'yellowfull', 'wps'];
 const FISH_DEFAULTS = { master: false, custom: false, noSmile: true, alias: true, imgPh: true, mono: true, title: false, hideAv: false, icon: false, iconId: 'wps', iconData: '', customDoc: '客户资料' };
 const FISH_FLAGS = ['noSmile', 'alias', 'imgPh', 'mono', 'title', 'hideAv', 'icon'];
-/* 运行时伪装状态镜像（跟随任务栏当前显示的标题/图标，供桌面快捷方式使用） */
+/* 运行时摸鱼状态镜像（跟随任务栏当前显示的标题/图标，供桌面快捷方式使用） */
 const FISH_RUNTIME = { lastDoc: '', lastIcon: false };
 const FISH_ID_KEY = { fishTitle: 'title', fishMono: 'mono', fishAlias: 'alias', fishImgPh: 'imgPh', fishNoSmile: 'noSmile', fishHideAv: 'hideAv', fishIcon: 'icon' };
-/* 图标伪装可选图标（assets/fish/*.png） */
+/* 图标替换可选图标（assets/fish/*.png） */
 const FISH_ICONS = [
   { id: 'wps', name: '绿色表格' },
   { id: 'excel', name: '电子表格' },
@@ -134,10 +134,10 @@ if (!settings.fish || typeof settings.fish !== 'object') {
 } else {
   settings.fish = { ...FISH_DEFAULTS, ...settings.fish };
 }
-/* v1.9.2：老配置 hideAvatar 迁移已移除——「WPS 伪装皮肤隐藏头像」默认不勾选，
+/* v1.9.2：老配置 hideAvatar 迁移已移除——「WPS 皮肤隐藏头像」默认不勾选，
  * 只有用户手动勾选 / 自定义摸鱼开关记住的勾选 / 摸鱼总开关全开时才勾选 */
 if (!settings.fish.customSubs || typeof settings.fish.customSubs !== 'object') settings.fish.customSubs = {};
-/* v1.9.7 → 1.1.5：窗口标题 / 图标伪装不再首次默认开启，只落一次性标记；
+/* v1.9.7 → 1.1.5：窗口标题 / 图标替换不再首次默认开启，只落一次性标记；
  * 想要的人自己在设置里勾，不替用户改窗口标题和图标 */
 if (!localStorage.getItem('ngaFishGlobalDefault')) {
   localStorage.setItem('ngaFishGlobalDefault', '1');
@@ -255,7 +255,7 @@ function tagChipsHtml(uid) {
 }
 
 /* ---------- 皮肤与字号 + 摸鱼模式 ---------- */
-// 摸鱼功能：窗口标题伪装 / 图标伪装对所有皮肤可用，其余（脱敏/占位/文字图标…）仅 WPS 伪装皮肤
+// 摸鱼功能：窗口标题替换 / 图标替换对所有皮肤可用，其余（脱敏/占位/文字图标…）仅 WPS 皮肤
 const FISH_GLOBAL = ['title', 'icon'];
 // fishAvailable() 已搬至 skin.js
 // fishOn() 已搬至 skin.js
@@ -266,8 +266,8 @@ const FISH_GLOBAL = ['title', 'icon'];
 // syncFishIconGrid() 已搬至 skin.js
 // applyFishUI() 已搬至 skin.js
 /* 摸鱼区控件可用性（v2.4）：
- * - 窗口标题 / 图标伪装：所有皮肤都能勾选（总开关开启时锁定）
- * - 其余伪装项：仅 WPS 伪装皮肤可用
+ * - 窗口标题 / 图标替换：所有皮肤都能勾选（总开关开启时锁定）
+ * - 其余细化项：仅 WPS 皮肤可用
  * - 总开关开启：子开关全部勾选并锁定（取消总开关即可解锁） */
 // syncFishControls() 已搬至 skin.js
 // applyPreviewSize() 已搬至 skin.js
@@ -691,7 +691,7 @@ function renderTabs() {
   const sbar = $('#sheetTabs');
   sbar.innerHTML = '';
   if (settings.theme === 'wps') {
-    // 问题6：WPS 皮肤底部不再显示收藏板块，改成随机工作表标签伪装
+    // 问题6：WPS 皮肤底部不再显示收藏板块，改成随机工作表标签
     ensureFakeSheets().forEach((nm, i) => {
       const d = document.createElement('div');
       d.className = 'sheet-tab fake-sheet' + (i === 0 ? ' active' : '');
@@ -1430,10 +1430,27 @@ function chatifyBody(postEl) {
     if (!kids.some(isImgNode)) { trimSeg(body); body.dataset.chatified = '1'; return; }
     body.dataset.chatified = '1';
     const segs = []; let cur = [];
+    /* 图片是不是「另起一段」：段首，或紧邻的上一个有效节点是 <br>。
+     * 不是的话（例如正文里文字后面紧跟一个表情图）就留在文字气泡里当内联表情，
+     * 否则表情会被切成独立图片气泡、跑到聊天框外面去。 */
+    const atParaStart = () => {
+      let p = cur.length - 1;
+      while (p >= 0 && cur[p].nodeType === 3 && !String(cur[p].textContent || '').trim()) p--;
+      if (p < 0) return true;
+      return cur[p].nodeType === 1 && cur[p].tagName === 'BR';
+    };
     kids.forEach(n => {
       if (isImgNode(n)) {
-        if (cur.length) { segs.push(['t', cur]); cur = []; }
-        segs.push(['i', [n]]);
+        if (atParaStart()) {
+          if (cur.length) { segs.push(['t', cur]); cur = []; }
+          segs.push(['i', [n]]);
+        } else {
+          /* 行内表情：跟文字同一个气泡。图片默认是 display:block，
+           * 会把表情顶到下一行去，所以打个标记让皮肤样式按行内元素排 */
+          const im = n.matches && n.matches('img') ? n : (n.querySelector && n.querySelector('img'));
+          if (im) im.classList.add('nga-inline-img');
+          cur.push(n);
+        }
       } else cur.push(n);
     });
     if (cur.length) segs.push(['t', cur]);
@@ -1495,6 +1512,10 @@ function postNode(p, users, meta) {
   const bodyHtml = (body && body.trim())
     ? body
     : `<span class="p-empty">该楼层正文没取到（NGA 返回数据被截断）<span class="p-retry" data-tid="${p._tid || activeTid || ''}">重新加载</span></span>`;
+  /* 编辑时间：原始 alterinfo 是「[E1796610328 0 0]」这种串，解析成「10:25 编辑」，
+   * 解析不出来就整段不显示（不要把方括号数字露给用户） */
+  const alterTxt = fmtAlter(p.alterinfo, p.postdatetimestamp || p.postdate);
+  const alterHtml = alterTxt ? `<span class="p-alter"> · ${alterTxt}</span>` : '';
   const div = document.createElement('div');
   div.className = 'post' + (lou === 0 ? ' op' : '');
   div.dataset.lou = lou;
@@ -1513,7 +1534,7 @@ function postNode(p, users, meta) {
         ${voteHtml(p)}
         <button class="p-act-btn p-quote-btn" data-pid="${p.pid || ''}" data-lou="${lou}" title="引用该楼层并回帖">↩ 引用</button>
         <button class="p-act-btn p-reply-btn" data-pid="${p.pid || ''}" data-lou="${lou}" title="回复该楼层">✎ 回复</button>
-        <span class="p-time">${esc(fmtTime(p.postdatetimestamp || p.postdate))}${p.alterinfo ? ' · ' + esc(p.alterinfo) : ''}</span>
+        <span class="p-time">${esc(fmtTime(p.postdatetimestamp || p.postdate))}${alterHtml}</span>
       </div>
     </div>`;
   /* 「回复」模板的楼层只有 pid、没有原文：按 pid 把被回复楼层摘要补到回复头下面 */
@@ -2580,7 +2601,7 @@ function refreshContentIfOpen() {
 // restoreCustomSubs() 已搬至 board-subs.js
 /* 总开关：勾选→全部勾选并锁定；取消→全部取消并解锁 */
 $('#fishMaster').addEventListener('change', (e) => {
-  if (!fishAvailable()) { e.target.checked = false; toast('摸鱼功能仅 WPS 伪装皮肤下可用'); return; }
+  if (!fishAvailable()) { e.target.checked = false; toast('摸鱼功能仅 WPS 皮肤下可用'); return; }
   const f = settings.fish;
   f.master = e.target.checked;
   FISH_FLAGS.forEach(k => { f[k] = f.master; });
@@ -2592,7 +2613,7 @@ $('#fishMaster').addEventListener('change', (e) => {
 });
 /* 自定义开关：带记忆，记住当前子功能组合；关闭后子功能全关，再开自动恢复 */
 $('#fishCustom').addEventListener('change', (e) => {
-  if (!fishAvailable()) { e.target.checked = false; toast('摸鱼功能仅 WPS 伪装皮肤下可用'); return; }
+  if (!fishAvailable()) { e.target.checked = false; toast('摸鱼功能仅 WPS 皮肤下可用'); return; }
   const f = settings.fish;
   f.custom = e.target.checked;
   if (f.custom) {
@@ -2612,7 +2633,7 @@ $('#fishCustom').addEventListener('change', (e) => {
 Object.keys(FISH_ID_KEY).forEach(id => {
   const key = FISH_ID_KEY[id];
   $('#' + id).addEventListener('change', (e) => {
-    if (!FISH_GLOBAL.includes(key) && !fishAvailable()) { e.target.checked = false; toast('这一项仅 WPS 伪装皮肤下可用'); return; }
+    if (!FISH_GLOBAL.includes(key) && !fishAvailable()) { e.target.checked = false; toast('这一项仅 WPS 皮肤下可用'); return; }
     if (settings.fish.master) { e.target.checked = settings.fish[key]; toast('总开关开启时子功能已锁定，请先取消总开关'); return; }
     settings.fish[key] = e.target.checked;
     if (settings.fish.custom) saveCustomSubs();
@@ -2628,7 +2649,7 @@ if ($('#fishDocInput')) $('#fishDocInput').addEventListener('input', (e) => {
   applyFishUI();
 });
 
-/* 图标伪装：上传自定义图标（统一裁成 256×256 PNG，避免 localStorage 过大） */
+/* 图标替换：上传自定义图标（统一裁成 256×256 PNG，避免 localStorage 过大） */
 function readIconFile(file) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
@@ -2684,16 +2705,16 @@ $('#minTrayToggle').addEventListener('change', (e) => {
   applySettings();
   toast(e.target.checked ? '已开启：最小化/关闭窗口都会缩到托盘，右键托盘图标可退出' : '已关闭：关闭窗口即退出软件');
 });
-/* 托盘右键菜单 -> 摸鱼伪装开关：总开关优先，其次自定义/普通 */
+/* 托盘右键菜单 -> 摸鱼开关：总开关优先，其次自定义/普通 */
 window.nga.onTrayFishToggle(() => {
   const f = settings.fish;
   if (!fishAvailable()) {
-    // 非 WPS 皮肤：托盘开关只管窗口标题 / 图标伪装（这两项所有皮肤可用）
+    // 非 WPS 皮肤：托盘开关只管窗口标题 / 图标替换（这两项所有皮肤可用）
     const on = !(f.title || f.icon);
     f.title = on; f.icon = on;
     saveSettings();
     applySettings();
-    toast(on ? '已开启窗口标题 + 图标伪装' : '已关闭窗口标题 + 图标伪装');
+    toast(on ? '已开启窗口标题 + 图标替换' : '已关闭窗口标题 + 图标替换');
     return;
   }
   if (f.master) {
@@ -2710,7 +2731,7 @@ window.nga.onTrayFishToggle(() => {
   saveSettings();
   applySettings();
   refreshContentIfOpen();
-  toast(f.master ? '摸鱼总开关已开启（全部伪装）' : '摸鱼已关闭');
+  toast(f.master ? '摸鱼总开关已开启（全部生效）' : '摸鱼已关闭');
 });
 /* 托盘右键菜单 -> 最小化到托盘开关 */
 window.nga.onMinTrayChanged((v) => {
@@ -3040,8 +3061,8 @@ document.querySelectorAll('input[name="theme"]').forEach(r => {
   r.addEventListener('change', () => {
     settings.theme = r.value;
     saveSettings();
-    // WPS 专用摸鱼子开关：切到其它皮肤时自动取消（窗口标题/图标伪装全皮肤可用，保留）
-    // 同时刷新当前视图，避免已渲染的帖子残留「图片占位」等伪装状态
+    // WPS 专用摸鱼子开关：切到其它皮肤时自动取消（窗口标题/图标替换全皮肤可用，保留）
+    // 同时刷新当前视图，避免已渲染的帖子残留「图片占位」等摸鱼状态
     let fishAutoOff = false;
     if (settings.theme !== 'wps' && settings.fish) {
       FISH_FLAGS.forEach(k => {
@@ -3059,10 +3080,10 @@ document.querySelectorAll('input[name="theme"]').forEach(r => {
     if (fishAutoOff) refreshCurrent(true);
     const names = {
       wechat: '微信-桌面端', yellow: 'NGA黄-桌面端', yellowfull: 'NGA黄全局-桌面端',
-      wps: 'WPS伪装-桌面端', blue: '深蓝'
+      wps: 'WPS表格-桌面端', blue: '深蓝'
     };
     toast('已切换皮肤：' + (names[r.value] || r.value) +
-      (fishAutoOff ? '（WPS 专用伪装项已自动取消，当前视图已刷新）' : ''));
+      (fishAutoOff ? '（WPS 专用细化项已自动取消，当前视图已刷新）' : ''));
   });
 });
 /* 图片显示逻辑：官方（保留缩略图档位）/ 我的（永远原图），切换后当前帖子立即重渲染 */
@@ -3307,7 +3328,7 @@ window.addEventListener('resize', updateTabArrows);
 /* ---------- 配置备份导出 / 导入 ---------- */
 const CONFIG_KEYS = ['ngaSettings', 'ngaBoards', 'ngaMe', 'ngaUserTags', 'ngaAccounts', 'ngaHistory', 'ngaHideSubF', 'ngaLastFid'];
 /* 创建桌面快捷方式：名称与图标自动跟随任务栏当前显示
- * （标题伪装开启 → 假文档名；图标伪装开启 → 伪装图标；未开启 → Navega Desktop / 默认 exe 图标） */
+ * （标题替换开启 → 假文档名；图标替换开启 → 替换图标；未开启 → Navega Desktop / 默认 exe 图标） */
 if ($('#createShortcutBtn')) $('#createShortcutBtn').addEventListener('click', async () => {
   const fish = settings.fish || {};
   const titleOn = fishOn('title');
@@ -3749,12 +3770,18 @@ $('#aboutModal').addEventListener('click', (e) => {
 });
 /* 开源仓库：点击复制 */
 $('#repoCopyBtn').addEventListener('click', () => {
-  const url = $('#repoCopyBtn').textContent.trim();
+  const btn = $('#repoCopyBtn');
+  /* 分段胶囊：文案拆成「地址 + 复制块」，取地址走 data-url，别再读 textContent */
+  const url = btn.dataset.url || btn.textContent.trim();
+  const actTxt = btn.querySelector('.repo-act-txt');
   const done = () => {
     toast('已复制开源仓库地址');
-    const b = $('#repoCopyBtn');
-    b.classList.add('repo-done');
-    setTimeout(() => b.classList.remove('repo-done'), 1200);
+    btn.classList.add('repo-done');
+    if (actTxt) actTxt.textContent = '已复制';
+    setTimeout(() => {
+      btn.classList.remove('repo-done');
+      if (actTxt) actTxt.textContent = '复制';
+    }, 1200);
   };
   const fallback = () => {
     const ta = document.createElement('textarea');

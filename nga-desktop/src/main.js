@@ -63,7 +63,7 @@ let pollTimer = null;
 let tray = null;
 let switchingToMain = false; // 登录成功后切换窗口期间，禁止 closed 回调退出应用
 
-/* 摸鱼伪装状态（窗口标题 / 图标；摸鱼仅 WPS 皮肤可用）
+/* 摸鱼模式状态（窗口标题 / 图标；摸鱼仅 WPS 皮肤可用）
  * theme: 当前皮肤，任务栏/托盘图标跟随它；minToTray: 最小化/关闭时缩到托盘 */
 const fishState = { on: false, kind: 'wps', doc: '客户资料', theme: 'blue', minToTray: false, icon: false, iconId: '', iconData: '' };
 function fakeTitle() {
@@ -71,12 +71,12 @@ function fakeTitle() {
   return fishState.doc;
 }
 function iconForTheme(theme) {
-  // WPS 伪装皮肤下托盘/任务栏用 WPS 图标；其余皮肤统一用 Navega Desktop 图标
+  // WPS 皮肤下托盘/任务栏用 WPS 图标；其余皮肤统一用 Navega Desktop 图标
   const file = theme === 'wps' ? 'icon-wps.png' : 'icon-ngalive.png';
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', file));
   return img.isEmpty() ? undefined : img;
 }
-/* 摸鱼图标伪装：自定义上传 > 内置图标（WPS/Excel/Word…） */
+/* 摸鱼图标替换：自定义上传 > 内置图标（WPS/Excel/Word…） */
 const FISH_ICON_IDS = ['wps', 'excel', 'word', 'ppt', 'pdf', 'txt', 'folder', 'calc', 'mail', 'browser'];
 function fishIconImage() {
   if (!fishState.icon) return null;
@@ -255,7 +255,7 @@ function buildTrayMenu() {
       }
     },
     {
-      label: '摸鱼伪装模式（仅 WPS 皮肤）',
+      label: '摸鱼模式（仅 WPS 皮肤）',
       type: 'checkbox',
       checked: fishState.on,
       click: () => {
@@ -506,8 +506,8 @@ ipcMain.handle('fish-ui', (e, st) => {
 });
 
 /* ---------- 创建桌面快捷方式 ----------
- * 名称用「假名」（摸鱼伪装标题），图标用当前任务栏伪装的图标：
- * 自定义上传图标 > 内置伪装图标 > 默认 exe 图标。
+ * 名称用「假名」（摸鱼标题），图标用当前任务栏显示的图标：
+ * 自定义上传图标 > 内置替换图标 > 默认 exe 图标。
  * 目标固定为当前 exe，移动软件后快捷方式会失效——渲染层负责弹确认提醒。 */
 ipcMain.handle('create-desktop-shortcut', async (e, opts) => {
   try {
@@ -517,7 +517,7 @@ ipcMain.handle('create-desktop-shortcut', async (e, opts) => {
     const desktop = app.getPath('desktop');
     const linkPath = path.join(desktop, name.replace(/[\\/:*?"<>|]/g, '_') + '.lnk');
 
-    // 决定图标：自定义 dataURL 图标落临时 .ico，其次内置伪装图标，最后 exe 默认图标
+    // 决定图标：自定义 dataURL 图标落临时 .ico，其次内置替换图标，最后 exe 默认图标
     let iconPath = '';
     let tmpIcon = '';
     try {

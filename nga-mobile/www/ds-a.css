@@ -2,7 +2,7 @@
  * Navega · 层次系统 A（Liquid Glass 骨架）
  * 只改表面 / 字阶 / 圆角 / 阴影 / 发丝线 / 动效，不动布局与 DOM。
  * 令牌全部从皮肤变量派生，三套皮肤（微信 / NGA黄 / NGA黄·全局）自动跟随。
- * 注：WPS 伪装皮肤由 mobile-ui.js 的 stripPCOnly() 在启动时从选项里删掉，
+ * 注：WPS 皮肤由 mobile-ui.js 的 stripPCOnly() 在启动时从选项里删掉，
  *     安卓端不存在，这里不再为它写取值。
  * ============================================================ */
 
@@ -2098,6 +2098,16 @@ body.theme-chat.m-thread .p-body img.nga-img-wide {
   width: auto !important;
   max-width: 100% !important;
   margin: 4px 0 !important;
+  border-radius: 4px;
+}
+/* 与文字同一行的表情图（chatifyBody 打标记的 .nga-inline-img）：
+   默认 display:block 会把表情顶到下一行、跑到气泡外，这里按行内元素排 */
+body.theme-chat.m-thread .p-body img.nga-inline-img {
+  display: inline-block !important;
+  vertical-align: middle;
+  margin: 0 2px !important;
+  max-width: 100% !important;
+  max-height: none !important;
   border-radius: 4px;
 }
 /* 引用/回复：压成灰条（微信里被引用内容的样式） */

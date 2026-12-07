@@ -60,7 +60,7 @@
     <div class="tb-left">
       <div class="tb-logo">Navega Desktop</div>
     </div>
-    <!-- 伪装皮肤的功能区（WPS 伪装皮肤时显示） -->
+    <!-- WPS 皮肤的功能区（WPS 皮肤时显示） -->
     <div class="ribbon-tabs" id="ribbonTabs">
       <span class="rt">文件</span><span class="rt rt-on">开始</span><span class="rt">插入</span><span class="rt">绘图</span><span class="rt">公式</span><span class="rt">数据</span><span class="rt">审阅</span><span class="rt">视图</span><span class="rt">帮助</span>
     </div>
@@ -74,7 +74,7 @@
     </div>
   </header>
 
-  <!-- 伪装皮肤的公式栏（WPS 伪装皮肤时显示） -->
+  <!-- WPS 皮肤的公式栏（WPS 皮肤时显示） -->
   <div class="fx-bar" id="fxBar">
     <span class="fx-icon">fx</span>
     <span class="fx-content" id="fxContent">请选择板块</span>
@@ -94,7 +94,7 @@
           <a class="head-link" id="subListBtn" title="查看子板块">子板块</a>
         </span>
       </div>
-      <!-- 网格伪装的列头（WPS 伪装皮肤时显示） -->
+      <!-- WPS 皮肤的列头（WPS 皮肤时显示） -->
       <div class="grid-head" id="gridHead"><span class="g-corner"></span><span class="g-col">A</span><span class="g-col g-wide">B</span><span class="g-col">C</span></div>
       <div id="threadList" class="thread-list">
         <div class="placeholder" id="threadPlaceholder">↑ 点击上方标签选择板块</div>
@@ -114,7 +114,7 @@
     </section>
   </div>
 
-  <!-- 伪装皮肤的假状态栏（WPS 伪装皮肤 + 摸鱼状态栏开启时显示） -->
+  <!-- WPS 皮肤的假状态栏（WPS 皮肤 + 摸鱼状态栏开启时显示） -->
   <div class="status-bar" id="statusBar">
     <span class="st-mode">就绪</span>
     <span class="st-sep"></span>
@@ -125,7 +125,7 @@
     <span class="st-zoom">100%</span>
   </div>
 
-  <!-- 伪装皮肤的底部工作表标签（WPS 伪装皮肤时显示） -->
+  <!-- WPS 皮肤的底部工作表标签（WPS 皮肤时显示） -->
   <div class="sheet-bar" id="sheetBar">
     <div class="sheet-tabs" id="sheetTabs"></div>
     <button class="sheet-add" id="sheetAddBtn" title="添加板块（新建工作表）">＋</button>
@@ -266,7 +266,7 @@
             <label class="theme-opt"><input type="radio" name="theme" value="wechat"><span class="theme-swatch theme-swatch-wechat"></span>微信-桌面端</label>
             <label class="theme-opt"><input type="radio" name="theme" value="yellow"><span class="theme-swatch theme-swatch-yellow"></span>NGA黄-桌面端</label>
             <label class="theme-opt"><input type="radio" name="theme" value="yellowfull"><span class="theme-swatch theme-swatch-yellowfull"></span>NGA黄全局-桌面端</label>
-            <label class="theme-opt"><input type="radio" name="theme" value="wps"><span class="theme-swatch theme-swatch-wps"></span>WPS伪装-桌面端</label>
+            <label class="theme-opt"><input type="radio" name="theme" value="wps"><span class="theme-swatch theme-swatch-wps"></span>WPS表格-桌面端</label>
           </div>
         </div>
         <div class="set-section">
@@ -320,13 +320,13 @@
           <div class="log-tip">签到结果与连续/累计天数只保存在本机；登录状态过期时签到会失败，重新登录即可。</div>
         </div>
         <div class="set-section set-fish">
-          <div class="set-label">摸鱼模式 <span class="set-fish-tip">窗口标题 / 图标伪装对所有皮肤可用 · 其余伪装项仅 WPS 皮肤 · 总开关=全开全关</span></div>
+          <div class="set-label">摸鱼模式 <span class="set-fish-tip">窗口标题 / 图标替换对所有皮肤可用 · 其余细化项仅 WPS 皮肤 · 总开关=全开全关</span></div>
           <label class="check-opt fish-master"><input type="checkbox" id="fishMaster"> <b>摸鱼总开关</b>（勾选→下方全部勾选；取消→全部取消）</label>
           <label class="check-opt fish-master"><input type="checkbox" id="fishCustom"> <b>自定义摸鱼开关</b>（带记忆：记住你勾选的功能，关闭后再开自动恢复）</label>
           <div class="fish-subs" id="fishSubs">
             <label class="check-opt"><input type="checkbox" id="fishTitle"> 窗口标题假名（Alt+Tab 显示假文档名）<span class="fish-any-tip">全皮肤可用</span></label>
             <div class="fish-title-custom"><input type="text" id="fishDocInput" maxlength="60" placeholder="自定义假标题，如：三季度报表.xlsx（留空=随机）"></div>
-            <label class="check-opt"><input type="checkbox" id="fishIcon"> 窗口 / 任务栏 / 托盘图标伪装<span class="fish-any-tip">全皮肤可用</span></label>
+            <label class="check-opt"><input type="checkbox" id="fishIcon"> 窗口 / 任务栏 / 托盘图标替换<span class="fish-any-tip">全皮肤可用</span></label>
             <div class="fish-icon-box" id="fishIconBox">
               <div class="fish-icon-grid" id="fishIconGrid"></div>
               <div class="fish-icon-foot">
@@ -339,16 +339,16 @@
             <label class="check-opt"><input type="checkbox" id="fishMono"> 把图标改为文字图标（图片类图标替换成文字，不再花花绿绿）</label>
             <label class="check-opt"><input type="checkbox" id="fishAlias"> 用户名脱敏（昵称随机显示为「张伟/李娜」等假名）</label>
             <label class="check-opt"><input type="checkbox" id="fishImgPh"> 图片默认不显示（帖子图片位置变灰色占位符，点击才弹出查看）</label>
-            <label class="check-opt"><input type="checkbox" id="fishNoSmile"> 隐藏表情包（伪装皮肤下表情图不显示）</label>
-            <label class="check-opt"><input type="checkbox" id="fishHideAv"> WPS 伪装皮肤隐藏头像，摸鱼更安全</label>
+            <label class="check-opt"><input type="checkbox" id="fishNoSmile"> 隐藏表情包（WPS 皮肤下表情图不显示）</label>
+            <label class="check-opt"><input type="checkbox" id="fishHideAv"> WPS 皮肤隐藏头像，摸鱼更安全</label>
           </div>
         </div>
         <div class="set-section">
-          <div class="set-label">桌面快捷方式 <span class="set-fish-tip">按当前假名与图标，在桌面生成一个伪装快捷方式</span></div>
+          <div class="set-label">桌面快捷方式 <span class="set-fish-tip">按当前假名与图标，在桌面生成一个替换外观的快捷方式</span></div>
           <div class="fav-tools">
             <button class="tool-btn" id="createShortcutBtn">创建桌面快捷方式</button>
           </div>
-          <div class="log-tip">快捷方式名称取「窗口标题假名」，图标取当前任务栏伪装图标；未开伪装时用软件名。</div>
+          <div class="log-tip">快捷方式名称取「窗口标题假名」，图标取当前任务栏替换图标；未开启时用软件名。</div>
         </div>
         <div class="set-section">
           <div class="set-label">接入点域名<span id="apiDomainVal" class="set-val">bbs.nga.cn</span></div>
@@ -389,7 +389,7 @@
           </div>
           <div class="repo-row">
             <span class="repo-label">开源仓库</span>
-            <button class="repo-box" id="repoCopyBtn" title="点击复制">https://github.com/AngaliaD/navega</button>
+            <button class="repo-box" id="repoCopyBtn" title="点击复制" data-url="https://github.com/AngaliaD/navega"><span class="repo-url">https://github.com/AngaliaD/navega</span><span class="repo-act"><svg class="repo-ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5"></path></svg><span class="repo-act-txt">复制</span></span></button>
           </div>
         </div>
       </div>
@@ -543,7 +543,7 @@
           · 每个楼层底部「↩ 引用」「✎ 回复」：引用自动带上引用头和摘要。设置里可开启左侧列表预览图并调节倍率（0.5×~2.0×）、侧栏宽度倍率（0.5×~2.0×）。
         </div></details>
         <details open><summary>图片转发（生成分享图）</summary><div>
-          · 帖子顶部「🖼 图片转发」点一下直接生成并自动复制图片：主楼 + 最多赞的 10 条回复，按当前皮肤配色（微信聊天 / NGA 黄 / NGA 黄·全局 / WPS 伪装）。<br>
+          · 帖子顶部「🖼 图片转发」点一下直接生成并自动复制图片：主楼 + 最多赞的 10 条回复，按当前皮肤配色（微信聊天 / NGA 黄 / NGA 黄·全局 / WPS 表格）。<br>
           · 顶部有帖子链接二维码（微信里长按识别），<b>正文中如有多个链接，会在每个链接旁另生成一个小二维码</b>；顶部二维码提示字可直接扫码说明。<br>
           · 含静态大图的楼层会按原比例放大并贴到卡片 / 聊天背景边缘，表情包与小图保持原始尺寸，头像与昵称同行；图片整体居中略微缩小便于手机阅读。<br>
           · 图片底部有「结束」标识；生成后弹出预览，可再次复制或保存到本地（文件名带 Navega 标识）。
@@ -557,9 +557,9 @@
           · 顶栏「💬 消息」：帖子通知 / 私信 / 系统通知三个分栏，未读有红点；私信可直接回复，点用户昵称「✉ 发私信」新建会话（NGA 对新会话有每日数量限制）。<br>
           · 消息提醒在设置 →「消息提醒」里选：<b>顶部提示条</b>与<b>右下角弹窗</b>可同时勾选，都不勾时只显示红点；摸鱼模式开启时自动静音。
         </div></details>
-        <details open><summary>摸鱼伪装与桌面快捷方式</summary><div>
-          · 窗口标题假名与窗口 / 任务栏 / 托盘图标伪装：<b>全皮肤可用</b>；标题假名首次使用默认「客户资料」，可自定义。其余子功能仅在 WPS 伪装皮肤下可用。<br>
-          · 摸鱼总开关 / 自定义摸鱼开关（带记忆，关闭后重开自动恢复上次选择）；子功能：图标伪装（WPS / Excel / Word / PPT / PDF / 记事本 / 文件夹 / 计算器 / 邮件 / 浏览器，或上传自己的图标）、文字图标、用户名脱敏、图片占位、隐藏表情、假状态栏、隐藏头像。<br>
+        <details open><summary>摸鱼模式与桌面快捷方式</summary><div>
+          · 窗口标题假名与窗口 / 任务栏 / 托盘图标替换：<b>全皮肤可用</b>；标题假名首次使用默认「客户资料」，可自定义。其余子功能仅在 WPS 皮肤下可用。<br>
+          · 摸鱼总开关 / 自定义摸鱼开关（带记忆，关闭后重开自动恢复上次选择）；子功能：图标替换（WPS / Excel / Word / PPT / PDF / 记事本 / 文件夹 / 计算器 / 邮件 / 浏览器，或上传自己的图标）、文字图标、用户名脱敏、图片占位、隐藏表情、假状态栏、隐藏头像。<br>
           · 设置 →「创建桌面快捷方式」：按当前窗口标题假名和任务栏图标在桌面生成快捷方式。<b>创建后会弹出提醒：若移动软件主体，快捷方式会失效，请务必确认后重建。</b><br>
           · 老板键（🔒）一键隐藏到托盘；托盘右键可显示 / 隐藏窗口、最小化到托盘、切换摸鱼、退出。
         </div></details>
@@ -616,8 +616,8 @@
           <p class="al-h">七、隐私与数据</p>
           <p>本软件<strong>不收集、不上传任何个人数据</strong>，无统计、无埋点、无远程配置。浏览记录、配置、运行日志均只写入本机目录，可随时通过设置清除或导出诊断报告；运行日志默认不含密码与 Cookie 明文（自动脱敏），关闭日志开关即停止记录。桌面快捷方式由本机创建，内容仅指向本机程序，不涉及任何外部上传。</p>
 
-          <p class="al-h">八、伪装功能的合法使用</p>
-          <p>“摸鱼 / 办公软件伪装”功能仅用于<strong>个人隐私保护与界面美化</strong>。严禁将本软件用于规避监管、伪造证据、欺诈、侵权、侵害他人合法权益或违反单位规章制度造成严重后果等任何违法违规用途。使用者应自行确保使用场景合法合规，因滥用产生的全部法律责任由使用者自行承担。</p>
+          <p class="al-h">八、摸鱼功能的合法使用</p>
+          <p>“摸鱼 / 办公软件外观”功能仅用于<strong>个人隐私保护与界面美化</strong>。严禁将本软件用于规避监管、伪造证据、欺诈、侵权、侵害他人合法权益或违反单位规章制度造成严重后果等任何违法违规用途。使用者应自行确保使用场景合法合规，因滥用产生的全部法律责任由使用者自行承担。</p>
 
           <p class="al-h">九、禁止商业使用与再分发</p>
           <p>本软件<strong>仅供个人学习、技术研究与自用娱乐</strong>，禁止任何形式的销售、出租、捆绑推广、付费代装等商业利用，禁止修改后以他人名义发布。如你通过非官方渠道获得本软件，请立即删除并停止传播。</p>
